@@ -1,0 +1,27 @@
+# Dependencies and generated builds
+node_modules/
+dist/
+dist-tests/
+release/
+screenshots/
+native/clivo-host
+extension/background.js
+extension/social.js
+extension/tokens.css
+extension/icons/
+
+# Local libraries and exports
+*.sqlite*
+*.db
+*.db-wal
+*.db-shm
+clivo-library*.json
+clivo-library*.md
+
+# Local configuration and signing material
+.env*
+*.key
+*.pem
+*.p12
+*.pfx
+.DS_Store

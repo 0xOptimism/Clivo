@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <title>Clivo capture</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <header>
+      <strong class="brand"><img src="icons/48.png" width="28" height="28" alt="">Clivo</strong
+      ><button id="open" class="link" type="button">Open library ↗</button>
+    </header>
+    <nav>
+      <button id="tab-capture" class="tab active" type="button">Capture</button
+      ><button id="tab-recent" class="tab" type="button">Recent captures</button>
+    </nav>
+    <form id="capture">
+      <label>Title<input id="title" maxlength="500" required></label>
+      <p id="source"></p>
+      <label
+        >Exact passage<textarea
+          id="excerpt"
+          rows="4"
+          maxlength="20000"
+          placeholder="Leave empty to save just the link"
+        ></textarea></label
+      >
+      <details>
+        <summary>Add a note or choose a collection</summary>
+        <label>Why I saved this<textarea id="note" rows="3" maxlength="5000"></textarea></label
+        ><label
+          >Collection<select id="collection">
+            <option value="">Inbox</option>
+          </select></label
+        >
+      </details>
+      <button id="save" type="submit">Save capture</button>
+    </form>
+    <section id="recent" hidden>
+      <div id="recent-list"></div>
+      <form id="editor" hidden>
+        <h2>Edit capture</h2>
+        <label>Your note<textarea id="edit-note" maxlength="5000" rows="4"></textarea></label
+        ><label
+          >Collection<select id="edit-collection">
+            <option value="">Inbox</option>
+          </select></label
+        ><button id="edit-save" type="submit">Save note</button
+        ><button id="edit-cancel" class="secondary" type="button">Cancel</button>
+      </form>
+    </section>
+    <div id="status" role="status"></div>
+    <button id="retry" class="secondary" type="button">Retry waiting captures</button>
+    <section class="quick">
+      <h2>Buttons on posts</h2>
+      <div class="site-buttons">
+        <button id="enable-x" class="secondary" type="button">Enable X buttons</button
+        ><button id="enable-reddit" class="secondary" type="button">Enable Reddit buttons</button>
+      </div>
+    </section>
+    <script src="popup.js"></script>
+  </body>
+</html>

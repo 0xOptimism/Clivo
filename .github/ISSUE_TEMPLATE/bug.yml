@@ -1,0 +1,31 @@
+name: Bug report
+description: Share a reproducible problem with the desktop app, extension, or export.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve Clivo. Please use made-up passages and example.com URLs.
+        Leave tokens, personal captures, exports, and database files out of your report.
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce this?
+      placeholder: |
+        1. Save a link to https://example.com.
+        2. Add a note containing “café”.
+        3. Search for “cafe”.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Clivo version or commit, macOS version, and browser if relevant
+      placeholder: Clivo 0.2.0, macOS 15, Brave
+    validations:
+      required: true

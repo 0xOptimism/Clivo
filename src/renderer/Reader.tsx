@@ -1,0 +1,230 @@
+import { useEffect, useState } from 'react';
+import { Archive, ArrowLeft, ArrowUpRight, CheckCircle2, Folder, Link2, Star } from 'lucide-react';
+import type { AppState, Capture, ExportSummary } from '../shared';
+import { date, relative, type Action } from './libraryTypes';
+const deliveryLabels: Record<ExportSummary['state'], string> = {
+  queued: 'Queued',
+  sending: 'Sending',
+  verifying: 'Checking delivery',
+  sent: 'Sent',
+  needs_attention: 'Needs attention',
+};
+
+export function Reader({
+  capture: c,
+  data,
+  job,
+  act,
+  onSend,
+  onBack,
+  onDirty,
+}: {
+  capture: Capture;
+  data: AppState;
+  job?: ExportSummary;
+  act: Action;
+  onSend: () => void;
+  onBack: () => void;
+  onDirty: (value: boolean) => void;
+}) {
+  type Note = Pick<Capture, 'revision' | 'note' | 'collectionId'>;
+  const [draft, setDraft] = useState<Note | null>(null);
+  const [committed, setCommitted] = useState<Note | null>(null);
+  const [saving, setSaving] = useState(false);
+  const latest = committed && committed.revision > c.revision ? committed : c;
+  const current = draft ?? latest;
+  const dirty = draft !== null;
+  const conflict = draft !== null && draft.revision !== latest.revision;
+
+  function edit(note: string, collectionId: string | null) {
+    if (note === latest.note && collectionId === latest.collectionId) {
+      setDraft(null);
+    } else {
+      setDraft({ revision: current.revision, note, collectionId });
+    }
+  }
+
+  async function save() {
+    if (!draft || conflict || saving) return;
+    setSaving(true);
+    try {
+      const result = await act<Capture>('capture.update', { id: c.id, ...draft }, 'Note saved.');
+      if (result) {
+        setCommitted(result);
+        setDraft(null);
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+  useEffect(() => {
+    onDirty(dirty);
+  }, [dirty, onDirty]);
+  useEffect(() => {
+    const listener = (e: BeforeUnloadEvent) => {
+      if (dirty) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', listener);
+    return () => window.removeEventListener('beforeunload', listener);
+  }, [dirty]);
+  return (
+    <>
+      <div className="reader-toolbar">
+        <button
+          type="button"
+          className="icon reader-back"
+          onClick={onBack}
+          aria-label="Back to captures"
+        >
+          <ArrowLeft size={17} />
+        </button>
+        <span className="eyebrow">
+          {c.source?.kind === 'tweet'
+            ? 'TWEET'
+            : c.source?.kind === 'reddit'
+              ? 'REDDIT POST'
+              : c.excerpt
+                ? 'WEB EXCERPT'
+                : 'SAVED LINK'}
+        </span>
+        <div className="toolbar-actions">
+          <button
+            type="button"
+            className={'icon ' + (c.starred ? 'star-filled' : '')}
+            aria-label={c.starred ? 'Unstar capture' : 'Star capture'}
+            onClick={() =>
+              void act('capture.flag', { id: c.id, field: 'starred', value: !c.starred })
+            }
+          >
+            <Star size={17} />
+          </button>
+          <button
+            type="button"
+            className="icon"
+            aria-label={c.archived ? 'Restore from archive' : 'Archive capture'}
+            onClick={() =>
+              void act(
+                'capture.flag',
+                { id: c.id, field: 'archived', value: !c.archived },
+                c.archived ? 'Restored to library.' : 'Capture archived.',
+              )
+            }
+          >
+            <Archive size={17} />
+          </button>
+        </div>
+      </div>
+      <div className="reader-content">
+        <h1>{c.title}</h1>
+        <div className="reader-meta">
+          <span>{c.source?.author || c.domain}</span>
+          {c.source?.community && <span>{c.source.community}</span>}
+          {c.source?.publishedAt ? (
+            <span>Posted {date(c.source.publishedAt)}</span>
+          ) : c.source?.publishedLabel ? (
+            <span>{c.source.publishedLabel}</span>
+          ) : null}
+          <span>·</span>
+          <span>{relative(c.createdAt)}</span>
+          <button type="button" onClick={() => void act('open.url', { url: c.url })}>
+            Open original <ArrowUpRight size={13} />
+          </button>
+        </div>
+        {c.excerpt ? (
+          <blockquote className="source-quote">{c.excerpt}</blockquote>
+        ) : (
+          <div className="link-only">
+            <Link2 size={19} />
+            <p>Link saved without an excerpt.</p>
+          </div>
+        )}
+        <div className="note-header">
+          <label htmlFor="reader-note">Your note</label>
+          <span role="status">
+            {conflict
+              ? 'A newer revision was saved elsewhere.'
+              : dirty
+                ? 'Unsaved changes'
+                : 'Saved locally'}
+          </span>
+        </div>
+        <textarea
+          id="reader-note"
+          className="reader-note"
+          rows={6}
+          maxLength={5000}
+          value={current.note}
+          disabled={saving}
+          onChange={(e) => edit(e.target.value, current.collectionId)}
+          placeholder="Add a note…"
+        />
+        <div className="note-actions">
+          <label className="collection-select">
+            <Folder size={15} />
+            <select
+              aria-label="Capture collection"
+              value={current.collectionId ?? ''}
+              disabled={saving}
+              onChange={(e) => edit(current.note, e.target.value || null)}
+            >
+              <option value="">Inbox</option>
+              {data.collections.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {conflict ? (
+            <button type="button" className="secondary" onClick={() => setDraft(null)}>
+              Discard draft and reload
+            </button>
+          ) : (
+            dirty && (
+              <button
+                type="button"
+                className="secondary"
+                disabled={saving}
+                onClick={() => void save()}
+              >
+                {saving ? 'Saving…' : 'Save note'}
+              </button>
+            )
+          )}
+        </div>
+        <div className="provenance">
+          <span className="status-dot" />
+          {c.origin === 'browser' ? 'Captured from your browser' : 'Added by you'}
+          <span>·</span>
+          {c.source
+            ? 'Visible post text preserved'
+            : c.excerpt
+              ? 'Original excerpt preserved'
+              : 'Link only'}
+        </div>
+      </div>
+      <footer className="reader-footer">
+        <div>
+          <span className="notion-symbol">N</span>
+          <span>{data.config?.label || 'Notion'}</span>
+        </div>
+        <span className={'delivery-status ' + (job?.state === 'sent' ? 'success' : '')}>
+          {job?.state === 'sent' ? <CheckCircle2 size={13} /> : <span className="tiny-dot" />}
+          {job ? deliveryLabels[job.state] : 'Not sent'}
+        </span>
+        <button
+          type="button"
+          className="primary"
+          disabled={dirty || latest.revision !== c.revision}
+          title={dirty ? 'Save your note before exporting' : ''}
+          onClick={onSend}
+        >
+          Send to Notion <ArrowUpRight size={14} />
+        </button>
+      </footer>
+    </>
+  );
+}

@@ -1,0 +1,717 @@
+import { test } from 'node:test';
+import { z } from 'zod';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { Store, digest } from '../src/store';
+import { deliver, exportPayload, notionId, NotionError } from '../src/notion';
+import { captureSchema, socialIdentity, type NotionConfig } from '../src/shared';
+import { createDatabaseService } from '../src/db-client';
+
+const quoteBlock = z.object({
+  quote: z.object({ rich_text: z.array(z.object({ text: z.object({ content: z.string() }) })) }),
+});
+
+const sample = () => ({
+  id: randomUUID(),
+  title: 'Building useful local tools',
+  url: 'https://example.com/source',
+  excerpt: 'An exact passage from a café.',
+  note: 'Keep the source close to the work.',
+  collectionId: null,
+});
+const config: NotionConfig = {
+  dataSourceId: randomUUID(),
+  label: 'Test library',
+  mapping: { title: 'title', exportId: 'export' },
+};
+async function fixture(fn: (s: Store, file: string) => Promise<void> | void) {
+  const dir = mkdtempSync(join(tmpdir(), 'clivo-unit-'));
+  const file = join(dir, 'library.sqlite');
+  let s: Store | undefined;
+  try {
+    s = new Store(file);
+    await fn(s, file);
+  } finally {
+    if (s?.db.open) s.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+test('captures survive reopening; a repeated ID is durable and a conflicting payload is rejected', () =>
+  fixture((s, file) => {
+    const c = sample();
+    s.create(c);
+    s.close();
+    const reopened = new Store(file);
+    try {
+      assert.equal(reopened.capture(c.id).excerpt, c.excerpt);
+      assert.equal(reopened.create(c).deduplicated, true);
+      assert.equal(reopened.capturePage().total, 1);
+      assert.throws(() => reopened.create({ ...c, note: 'Different' }), /different content/);
+    } finally {
+      reopened.close();
+    }
+  }));
+test('a note update preserves immutable source and rejects a stale revision', () =>
+  fixture((s) => {
+    const c = s.create(sample()).capture;
+    const next = s.update({ id: c.id, revision: 1, note: 'My new note', collectionId: null });
+    assert.equal(next.revision, 2);
+    assert.equal(next.excerpt, c.excerpt);
+    assert.equal(next.url, c.url);
+    assert.throws(
+      () => s.update({ id: c.id, revision: 1, note: 'Stale', collectionId: null }),
+      /changed/,
+    );
+  }));
+test('full text search supports accents, note updates and punctuation without SQL injection', () =>
+  fixture((s) => {
+    const c = s.create(sample()).capture;
+    assert.equal(s.capturePage({ query: 'cafe' }).total, 1);
+    s.update({ id: c.id, revision: 1, note: 'Résumé of the discussion', collectionId: null });
+    assert.equal(s.capturePage({ query: 'resume' }).total, 1);
+    assert.doesNotThrow(() => s.capturePage({ query: '" OR 1=1 --' }));
+    assert.equal(s.capturePage({ query: 'nonexistent' }).total, 0);
+  }));
+test('double export requests share an ID; the queued snapshot is immutable', () =>
+  fixture((s) => {
+    const c = s.create(sample()).capture;
+    const j = s.enqueue(c.id, 1, config);
+    assert.equal(s.enqueue(c.id, 1, config).id, j.id);
+    s.update({ id: c.id, revision: 1, note: 'Later', collectionId: null });
+    assert.equal(JSON.parse(s.job(j.id).snapshot).capture.note, c.note);
+    assert.notEqual(s.enqueue(c.id, 2, config).id, j.id);
+    assert.throws(() => s.enqueue(c.id, 1, config), /changed/);
+  }));
+test('portable restore retains IDs, history and FTS; malformed restore rolls back', () =>
+  fixture((s) => {
+    const c = s.create(sample()).capture;
+    s.flag(c.id, 'starred', true);
+    s.enqueue(c.id, 1, config);
+    const data = s.portable();
+    const dir = mkdtempSync(join(tmpdir(), 'clivo-restore-'));
+    const restored = new Store(join(dir, 'restore.sqlite'));
+    try {
+      restored.restore(data);
+      assert.equal(restored.capture(c.id).starred, true);
+      assert.equal(restored.capturePage({ query: 'cafe' }).total, 1);
+      assert.equal(restored.exportPage().items[0].state, 'needs_attention');
+      assert.throws(() => restored.restore(data), /empty library/);
+    } finally {
+      restored.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }));
+test('oversized excerpts, nonweb URLs and unsupported properties are rejected', () => {
+  assert.equal(captureSchema.safeParse({ ...sample(), url: 'javascript:alert(1)' }).success, false);
+  assert.equal(
+    captureSchema.safeParse({ ...sample(), url: 'https://user@example.com' }).success,
+    false,
+  );
+  assert.equal(captureSchema.safeParse({ ...sample(), excerpt: 'x'.repeat(20001) }).success, false);
+  assert.equal(captureSchema.safeParse({ ...sample(), approved: true }).success, false);
+});
+test('Notion IDs and rich text use bounded chunks without truncation', () =>
+  fixture((s) => {
+    assert.equal(
+      notionId('https://notion.so/Test-0123456789abcdef0123456789abcdef?v=abc'),
+      '01234567-89ab-cdef-0123-456789abcdef',
+    );
+    const c = s.create({ ...sample(), excerpt: 'é'.repeat(20000) }).capture;
+    const p = exportPayload(randomUUID(), c, '', config);
+    const quote = quoteBlock.parse(p.children[1]).quote.rich_text;
+    assert.equal(quote.length, 10);
+    assert.equal(quote.map((x) => x.text.content).join(''), c.excerpt);
+  }));
+test('a timeout after page creation never causes a second create', () =>
+  fixture(async (s) => {
+    const c = s.create(sample()).capture;
+    const j = s.enqueue(c.id, 1, config);
+    let posts = 0;
+    const request = async (path: string) => {
+      if (path.includes('/query')) return { results: [] };
+      if (path === '/pages') {
+        posts++;
+        throw new TypeError('network lost');
+      }
+      throw new Error('unexpected request');
+    };
+    await deliver(s, j.id, request);
+    assert.equal(s.job(j.id).state, 'needs_attention');
+    await deliver(s, j.id, request);
+    assert.equal(posts, 1);
+    assert.match(s.job(j.id).error!, /uncertain/);
+  }));
+test('a known Notion rejection can be retried, and error states survive a restart', () =>
+  fixture(async (s, file) => {
+    const c = s.create(sample()).capture;
+    const j = s.enqueue(c.id, 1, config);
+    let posts = 0;
+    const request = async (path: string) => {
+      if (path.includes('/query')) return { results: [] };
+      posts++;
+      throw new NotionError(429, '2');
+    };
+    await deliver(s, j.id, request);
+    await deliver(s, j.id, request);
+    assert.equal(posts, 2);
+    assert.match(s.job(j.id).error!, /Wait 2/);
+    s.jobState(j.id, 'sending');
+    s.close();
+    const reopened = new Store(file);
+    try {
+      assert.equal(reopened.job(j.id).state, 'needs_attention');
+    } finally {
+      reopened.close();
+    }
+  }));
+test('Sent requires the expected page properties and full block content', () =>
+  fixture(async (s) => {
+    const c = s.create(sample()).capture;
+    const j = s.enqueue(c.id, 1, config);
+    const payload = exportPayload(j.id, c, '', config);
+    let posts = 0;
+    const page = {
+      id: randomUUID(),
+      url: 'https://www.notion.so/test',
+      properties: payload.properties,
+    };
+    const request = async (path: string) => {
+      if (path.includes('/query')) return { results: [] };
+      if (path === '/pages') {
+        posts++;
+        return page;
+      }
+      if (path.startsWith('/pages/')) return page;
+      if (path.includes('/children')) return { results: payload.children, has_more: false };
+      throw new Error('unexpected request');
+    };
+    await deliver(s, j.id, request);
+    assert.equal(posts, 1);
+    assert.equal(s.job(j.id).state, 'sent');
+    await deliver(s, j.id, request);
+    assert.equal(posts, 1);
+  }));
+test('a changed remote passage is never silently overwritten', () =>
+  fixture(async (s) => {
+    const c = s.create(sample()).capture;
+    const j = s.enqueue(c.id, 1, config);
+    const p = exportPayload(j.id, c, '', config);
+    const page = { id: randomUUID(), properties: p.properties };
+    let posts = 0;
+    const request = async (path: string) => {
+      if (path.includes('/query')) return { results: [page] };
+      if (path.startsWith('/pages/')) return page;
+      if (path.includes('/children')) return { results: [], has_more: false };
+      posts++;
+      throw new Error('must not create');
+    };
+    await deliver(s, j.id, request);
+    assert.equal(s.job(j.id).state, 'needs_attention');
+    assert.equal(posts, 0);
+  }));
+test('a malformed restore rolls back all imported captures', () =>
+  fixture((s) => {
+    const c = sample();
+    const data = {
+      format: 'clivo-library',
+      version: 1,
+      collections: [],
+      captures: [
+        { ...c, revision: 1, createdAt: new Date().toISOString() },
+        { ...sample(), revision: 0, createdAt: 'invalid' },
+      ],
+    };
+    assert.throws(() => s.restore(data));
+    assert.equal(s.capturePage().total, 0);
+  }));
+test('Notion chunking preserves emoji at a 2,000-character boundary', () =>
+  fixture((s) => {
+    const text = 'a'.repeat(1999) + '😀' + 'b'.repeat(2000);
+    const c = s.create({ ...sample(), excerpt: text }).capture;
+    const chunks = quoteBlock
+      .parse(exportPayload(randomUUID(), c, '', config).children[1])
+      .quote.rich_text.map((x) => x.text.content);
+    assert(chunks.every((s: string) => s.length <= 2000 && Buffer.from(s).toString('utf8') === s));
+    assert.equal(chunks.join(''), text);
+  }));
+test('a live SQLite backup reopens with the same source and note', () =>
+  fixture(async (s) => {
+    const c = s.create(sample()).capture;
+    const dir = mkdtempSync(join(tmpdir(), 'clivo-backup-'));
+    const target = join(dir, 'backup.sqlite');
+    try {
+      await s.db.backup(target);
+      const copy = new Store(target);
+      try {
+        assert.equal(copy.capture(c.id).excerpt, c.excerpt);
+        assert.equal(copy.capture(c.id).note, c.note);
+      } finally {
+        copy.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }));
+test('capture pages contain bounded summaries, not full source or export snapshots', () =>
+  fixture((s) => {
+    const c = s.create({
+      ...sample(),
+      excerpt: 'full-source-marker '.repeat(900),
+      note: 'private-note-marker '.repeat(100),
+    }).capture;
+    s.enqueue(c.id, c.revision, config);
+    const page = s.capturePage({ limit: 40 });
+    assert.equal(page.items.length, 1);
+    assert(page.items[0].preview.length <= 240);
+    assert(!('excerpt' in page.items[0]));
+    assert(!('note' in page.items[0]));
+    assert(!JSON.stringify(page).includes('private-note-marker'));
+    assert.equal(s.captureDetail(c.id).capture.excerpt, c.excerpt);
+    assert(!('snapshot' in s.captureDetail(c.id).export!));
+    assert(!('captures' in s.metadata()));
+    assert(!('exports' in s.metadata()));
+  }));
+test('keyset pagination handles identical timestamps without duplicates or omissions', () =>
+  fixture((s) => {
+    const ids: string[] = [];
+    s.db.transaction(() => {
+      for (let i = 0; i < 105; i++) {
+        const c = s.create({ ...sample(), title: 'Shared title ' + i }).capture;
+        ids.push(c.id);
+        s.db
+          .prepare('UPDATE captures SET createdAt=? WHERE id=?')
+          .run('2026-01-01T00:00:00.000Z', c.id);
+      }
+    })();
+    const actual: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const p = s.capturePage({ limit: 17, cursor });
+      assert.equal(p.total, 105);
+      actual.push(...p.items.map((c) => c.id));
+      cursor = p.nextCursor;
+    } while (cursor);
+    assert.deepEqual(actual, [...ids].sort().reverse());
+    assert.equal(new Set(actual).size, 105);
+  }));
+test('filters run before pagination and cursors cannot cross search scopes', () =>
+  fixture((s) => {
+    const collection = s.addCollection('Evidence');
+    s.db.transaction(() => {
+      for (let i = 0; i < 70; i++) {
+        const c = s.create({
+          ...sample(),
+          title: 'Evidence source ' + i,
+          collectionId: i < 35 ? collection : null,
+        }).capture;
+        if (i % 3 === 0) s.flag(c.id, 'starred', true);
+        if (i % 7 === 0) s.flag(c.id, 'archived', true);
+      }
+    })();
+    const filtered = s.capturePage({
+      view: 'starred',
+      collectionId: collection,
+      limit: 4,
+      query: 'Evidence',
+    });
+    assert(filtered.items.every((c) => c.starred && !c.archived && c.collectionId === collection));
+    assert(filtered.total > filtered.items.length);
+    assert.throws(() => s.capturePage({ view: 'archive', cursor: filtered.nextCursor! }), /cursor/);
+    assert.throws(() => s.capturePage({ cursor: 'not-a-cursor' }), /cursor/);
+    const inbox = s.capturePage({ view: 'inbox', limit: 100 });
+    assert(inbox.items.every((c) => !c.archived && c.collectionId === null));
+    assert.equal(s.capturePage({ view: 'archive', limit: 100 }).total, 10);
+  }));
+test('export history is paged and never exposes immutable snapshot bodies', () =>
+  fixture((s) => {
+    s.db.transaction(() => {
+      for (let i = 0; i < 53; i++) {
+        const c = s.create(sample()).capture;
+        s.enqueue(c.id, 1, config);
+      }
+    })();
+    const first = s.exportPage({ limit: 20 });
+    const second = s.exportPage({ limit: 20, cursor: first.nextCursor });
+    assert.equal(first.total, 53);
+    assert.equal(first.items.length, 20);
+    assert.equal(second.items.length, 20);
+    assert(!first.items.some((j) => 'snapshot' in j || 'destination' in j));
+    assert.equal(new Set([...first.items, ...second.items].map((j) => j.id)).size, 40);
+    assert(s.nextQueued());
+  }));
+test('the worker owns SQLite, commits mutations and drains accepted requests on close', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'clivo-worker-'));
+  const file = join(dir, 'library.sqlite');
+  const workerFile = join(__dirname, '../dist/db-worker.cjs');
+  const database = createDatabaseService(file, workerFile);
+  try {
+    await database.ready;
+    const input = sample();
+    const first = await database.create(input);
+    assert.equal(first.capture.id, input.id);
+    assert.equal((await database.create(input)).deduplicated, true);
+    const page = await database.capturePage({ limit: 1 });
+    assert.equal(page.items[0].id, input.id);
+    assert.equal((await database.captureDetail(input.id)).capture.note, input.note);
+    const pending = database.update({
+      id: input.id,
+      revision: 1,
+      note: 'Worker commit',
+      collectionId: null,
+    });
+    const closing = database.close();
+    await pending;
+    await closing;
+    const reopened = new Store(file);
+    try {
+      assert.equal(reopened.capture(input.id).note, 'Worker commit');
+    } finally {
+      reopened.close();
+    }
+  } finally {
+    await database.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test('worker migration backs up legacy libraries and rebuilds mismatched FTS row IDs without changing sources', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'clivo-migration-'));
+  const file = join(dir, 'library.sqlite');
+  const legacy = new Store(file);
+  const first = legacy.create(sample()).capture;
+  const second = legacy.create({ ...sample(), title: 'Other evidence' }).capture;
+  const job = legacy.enqueue(first.id, 1, config);
+  legacy.db.exec('DELETE FROM captures_fts; PRAGMA user_version=0;');
+  legacy.db
+    .prepare('INSERT INTO captures_fts(rowid,id,title,domain,excerpt,note) VALUES (?,?,?,?,?,?)')
+    .run(99, first.id, first.title, first.domain, first.excerpt, first.note);
+  legacy.close();
+  const database = createDatabaseService(file, join(__dirname, '../dist/db-worker.cjs'));
+  try {
+    await database.ready;
+    assert.equal((await database.capturePage({ query: 'Other' })).items[0].id, second.id);
+    assert.deepEqual((await database.captureDetail(first.id)).capture, first);
+    assert.equal((await database.job(job.id)).snapshot, job.snapshot);
+    const backup = readdirSync(dir).find((name) => name.includes('.before-v3-'));
+    assert(backup);
+    const copy = new Store(join(dir, backup));
+    try {
+      assert.equal(copy.capture(first.id).excerpt, first.excerpt);
+      assert.equal(copy.job(job.id).snapshot, job.snapshot);
+    } finally {
+      copy.close();
+    }
+  } finally {
+    await database.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+const tweet = () => ({
+  ...sample(),
+  title: '@builder · Useful local tools',
+  url: 'https://twitter.com/builder/status/123456789?ref=timeline',
+  source: {
+    kind: 'tweet' as const,
+    postId: '123456789',
+    author: '@builder',
+    publishedAt: '2026-10-23T09:00:00.000Z',
+    community: null,
+    contentScope: 'visible' as const,
+  },
+});
+test('social identities canonicalize permalinks and reject a different post, domain or comment', () => {
+  const input = tweet();
+  assert.equal(socialIdentity(input.url, input.source).key, 'tweet:123456789');
+  assert.equal(
+    socialIdentity(input.url, input.source).url,
+    'https://x.com/builder/status/123456789',
+  );
+  assert.throws(() =>
+    socialIdentity('https://evil.example/builder/status/123456789', input.source),
+  );
+  assert.throws(() => socialIdentity('https://x.com/builder/status/999', input.source));
+  const reddit = {
+    ...input.source,
+    kind: 'reddit' as const,
+    postId: 'abc12',
+    community: 'r/programming',
+  };
+  assert.equal(
+    socialIdentity('https://old.reddit.com/r/programming/comments/abc12/title/?context=3', reddit)
+      .key,
+    'reddit:abc12',
+  );
+  assert.throws(() =>
+    socialIdentity('https://www.reddit.com/r/programming/comments/abc12/title/comment123/', reddit),
+  );
+});
+test('a repeated social post uses one immutable capture even with a fresh browser ID', () =>
+  fixture((s) => {
+    const input = tweet();
+    const token = randomUUID();
+    const first = s.browserCreate(input, token);
+    assert.equal(s.browserCreate(input, token).editable, true);
+    const otherId = randomUUID();
+    const otherToken = randomUUID();
+    const second = s.browserCreate(
+      {
+        ...input,
+        id: otherId,
+        excerpt: 'Changed remote text',
+        note: 'Must not overwrite the first note',
+      },
+      otherToken,
+    );
+    assert.equal(first.editable, true);
+    assert.equal(second.editable, false);
+    assert.equal(second.deduplicated, true);
+    assert.equal(second.capture.id, first.capture.id);
+    assert.deepEqual(Object.keys(second.capture).sort(), ['id', 'title']);
+    assert.throws(
+      () => s.browserContext({ receiptId: otherId, token: otherToken }),
+      /not authorized/,
+    );
+    assert.equal(s.capture(input.id).excerpt, input.excerpt);
+    assert.equal(s.capture(input.id).note, input.note);
+    assert.equal(s.capturePage().total, 1);
+  }));
+test('source type filters compose with collections, pagination and immutable metadata', () =>
+  fixture((s) => {
+    const collection = s.addCollection('Research');
+    const input = tweet();
+    const c = s.create({ ...input, collectionId: collection }).capture;
+    s.create(sample());
+    s.create({
+      ...sample(),
+      url: 'https://www.reddit.com/r/programming/comments/abc12/title/',
+      source: { ...input.source, kind: 'reddit', postId: 'abc12', community: 'r/programming' },
+    });
+    const page = s.capturePage({ kind: 'tweet', collectionId: collection, limit: 1 });
+    assert.equal(page.total, 1);
+    assert.equal(page.items[0].kind, 'tweet');
+    assert(!('source' in page.items[0]));
+    assert.equal(s.capturePage({ kind: 'web' }).total, 1);
+    assert.equal(s.capturePage({ kind: 'reddit' }).total, 1);
+    const next = s.update({
+      id: c.id,
+      revision: 1,
+      note: 'Classified after saving',
+      collectionId: null,
+    });
+    assert.deepEqual(next.source, c.source);
+    assert.equal(next.url, 'https://x.com/builder/status/123456789');
+  }));
+test('browser annotations require the matching receipt and revision without exposing source mutation', () =>
+  fixture((s) => {
+    const input = tweet(),
+      token = randomUUID();
+    const { capture } = s.browserCreate(input, token);
+    const collectionId = s.addCollection('Reading');
+    assert.throws(
+      () =>
+        s.browserAnnotate({
+          receiptId: input.id,
+          token: randomUUID(),
+          revision: 1,
+          note: 'No',
+          collectionId: null,
+        }),
+      /not authorized/,
+    );
+    const result = s.browserAnnotate({
+      receiptId: input.id,
+      token,
+      revision: 1,
+      note: 'My thought',
+      collectionId,
+    });
+    assert.equal(result.revision, 2);
+    assert.equal(s.capture(capture.id).note, 'My thought');
+    assert.equal(s.capture(capture.id).excerpt, input.excerpt);
+    assert.throws(
+      () =>
+        s.browserAnnotate({
+          receiptId: input.id,
+          token,
+          revision: 1,
+          note: 'Stale',
+          collectionId: null,
+        }),
+      /changed/,
+    );
+    assert.throws(() =>
+      s.browserAnnotate({
+        receiptId: input.id,
+        token,
+        revision: 2,
+        note: 'No',
+        collectionId: null,
+        excerpt: 'replace source',
+      }),
+    );
+    assert.throws(() => s.browserCreate(input, randomUUID()), /another capture attempt/);
+    s.update({
+      id: capture.id,
+      revision: 2,
+      note: 'Edited in the desktop app',
+      collectionId: null,
+    });
+    const context = s.browserContext({ receiptId: input.id, token });
+    assert.equal(context.note, 'Edited in the desktop app');
+    assert.equal(context.revision, 3);
+    assert(!('excerpt' in context));
+    assert.throws(
+      () => s.browserContext({ receiptId: input.id, token: randomUUID() }),
+      /not authorized/,
+    );
+  }));
+test('an old browser outbox can replay its pre-social capture hash after migration', () =>
+  fixture((s) => {
+    const input = sample();
+    const first = s.create(input, 'browser').capture;
+    s.db
+      .prepare('UPDATE captures SET inputHash=? WHERE id=?')
+      .run(digest({ ...input, origin: 'browser' }), input.id);
+    assert.equal(s.browserCreate(input).deduplicated, true);
+    assert.equal(s.capture(first.id).source, null);
+  }));
+test('portable exports preserve social provenance and do not export browser edit capabilities', () =>
+  fixture((s) => {
+    const input = tweet();
+    s.browserCreate(input, randomUUID());
+    const data = s.portable();
+    assert.equal(data.captures[0].source?.author, '@builder');
+    assert(!('browser_receipts' in data));
+    const dir = mkdtempSync(join(tmpdir(), 'clivo-social-restore-'));
+    const restored = new Store(join(dir, 'library.sqlite'));
+    try {
+      restored.restore(data);
+      assert.deepEqual(restored.capture(input.id).source, input.source);
+      assert.equal(restored.capturePage({ kind: 'tweet' }).total, 1);
+      assert.equal(restored.db.prepare('SELECT count(*) FROM browser_receipts').pluck().get(), 0);
+    } finally {
+      restored.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }));
+test('v2 libraries migrate with unchanged source fields, IDs, legacy hashes and snapshots', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'clivo-v2-'));
+  const file = join(dir, 'library.sqlite');
+  const old = new Store(file);
+  const input = sample();
+  const capture = old.create(input, 'browser').capture;
+  const job = old.enqueue(input.id, 1, config);
+  old.db.exec(
+    'DROP INDEX captures_social_identity; DROP INDEX captures_kind_recent; DROP TABLE browser_receipts; ALTER TABLE captures DROP COLUMN source; ALTER TABLE captures DROP COLUMN sourceKind; ALTER TABLE captures DROP COLUMN socialKey; PRAGMA user_version=2;',
+  );
+  old.close();
+  const db = createDatabaseService(file, join(__dirname, '../dist/db-worker.cjs'));
+  try {
+    await db.ready;
+    assert.deepEqual((await db.captureDetail(input.id)).capture, capture);
+    assert.equal((await db.browserCreate(input)).deduplicated, true);
+    assert.equal((await db.job(job.id)).snapshot, job.snapshot);
+    assert(readdirSync(dir).some((name) => name.includes('.before-v3-')));
+  } finally {
+    await db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('restored deliveries can reconcile but cannot create a second page', () =>
+  fixture(async (s) => {
+    const capture = s.create(sample()).capture;
+    const job = s.enqueue(capture.id, 1, config);
+    await deliver(s, job.id, async (path) => {
+      if (path.endsWith('/query')) return { results: [] };
+      throw new TypeError('Connection lost after sending');
+    });
+    const data = s.portable();
+    await fixture(async (restored) => {
+      restored.restore(data);
+      const requests: string[] = [];
+      await deliver(restored, job.id, async (path) => {
+        requests.push(path);
+        return { results: [] };
+      });
+      assert.deepEqual(requests, [`/data_sources/${config.dataSourceId}/query`]);
+      assert.equal(restored.job(job.id).state, 'needs_attention');
+      assert.equal(restored.nextQueued(), undefined);
+      const payload = exportPayload(job.id, capture, '', config);
+      const page = { id: randomUUID(), properties: payload.properties };
+      await deliver(restored, job.id, async (path) => {
+        if (path.endsWith('/query')) return { results: [page] };
+        if (path.startsWith('/pages/')) return page;
+        if (path.includes('/children')) return { results: payload.children, has_more: false };
+        throw new Error('Unexpected request');
+      });
+      assert.equal(restored.job(job.id).state, 'sent');
+    });
+  }));
+
+test('restore rejects invalid history without leaving a partial library', () =>
+  fixture(async (s) => {
+    const capture = s.create(sample()).capture;
+    s.enqueue(capture.id, 1, config);
+    const data = s.portable();
+    await fixture((restored) => {
+      assert.throws(() => restored.restore({ ...data, captures: [capture, capture] }), /duplicate/);
+      assert.throws(
+        () =>
+          restored.restore({ ...data, exports: [{ ...data.exports[0], captureId: randomUUID() }] }),
+        /snapshot/,
+      );
+      assert.equal(restored.capturePage().total, 0);
+      assert.equal(restored.exportPage().total, 0);
+      restored.addCollection('Existing');
+      assert.throws(() => restored.restore(data), /empty library/);
+    });
+  }));
+
+test('incomplete and ambiguous Notion queries never trigger page creation', () =>
+  fixture(async (s) => {
+    const capture = s.create(sample()).capture;
+    const job = s.enqueue(capture.id, 1, config);
+    let creates = 0;
+    for (const result of [
+      { results: [], has_more: true },
+      { results: [null] },
+      { results: [{ id: randomUUID() }, { id: randomUUID() }] },
+    ]) {
+      await deliver(s, job.id, async (path) => {
+        if (path === '/pages') creates++;
+        return result;
+      });
+      assert.equal(s.job(job.id).state, 'needs_attention');
+    }
+    assert.equal(creates, 0);
+  }));
+
+test('verification follows block pagination and rejects pages moved to a different source', () =>
+  fixture(async (s) => {
+    const capture = s.create(sample()).capture;
+    const job = s.enqueue(capture.id, 1, config);
+    const payload = exportPayload(job.id, capture, '', config);
+    const page = {
+      id: randomUUID(),
+      properties: payload.properties,
+      parent: { data_source_id: String(randomUUID()) },
+    };
+    const request = async (path: string) => {
+      if (path.endsWith('/query')) return { results: [page] };
+      if (path.startsWith('/pages/')) return page;
+      if (path.includes('start_cursor=next'))
+        return { results: payload.children.slice(1), has_more: false };
+      if (path.includes('/children'))
+        return { results: payload.children.slice(0, 1), has_more: true, next_cursor: 'next' };
+      throw new Error('Unexpected request');
+    };
+    await deliver(s, job.id, request);
+    assert.equal(s.job(job.id).state, 'needs_attention');
+    assert.match(s.job(job.id).error ?? '', /destination/);
+    page.parent.data_source_id = config.dataSourceId;
+    await deliver(s, job.id, request);
+    assert.equal(s.job(job.id).state, 'sent');
+  }));

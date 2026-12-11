@@ -1,0 +1,64 @@
+# Using Clivo
+
+[Back to the README](../README.md)
+
+## Read and organize
+
+Press **⌘N** to save a link or passage, **⌘F** to search, and **⌘,** for settings. Search covers titles, domains, passages, and notes. Results load 40 at a time. Use the source filter to narrow a collection to web pages, tweets, or Reddit posts.
+
+**Inbox** holds captures without a collection. Select a capture to read the full text. Edit your note or choose a collection and click **Save note**. The excerpt, original link, and capture time stay attached to the record. Archiving moves the capture out of the active library. You can bring it back from **Archive**.
+
+If another editor saves a newer revision while you type, Clivo keeps your draft visible. Copy the parts you want to keep, choose **Discard draft and reload**, then merge your changes into the latest note.
+
+## Browser capture
+
+[Install the browser extension and bridge](../README.md#save-from-your-browser). On an HTTP or HTTPS page, select text and open the extension. You can save the link alone by leaving the passage blank. Passages are limited to 20,000 characters and notes to 5,000. The extension skips selections in editable fields. For inaccessible frames, internal pages, or embedded PDFs, copy a public source URL and use **New capture**.
+
+### Waiting for the desktop app
+
+**Saved in browser** means the capture is in a local queue. Keep the extension installed and leave its data intact until Clivo confirms delivery. The queue holds up to 100 captures or 10 MiB. The browser retries periodically while Clivo is running. To retry immediately, open Clivo and click **Retry waiting captures**.
+
+An explicit action can start the packaged app in the background. Scheduled retries cannot. If you move the app, open it at the new location and choose **Connections → Repair bridge**.
+
+After delivery, the browser keeps a receipt with the title, source type, time, identifiers, and an edit token. **Recent captures** shows the newest 20 receipts. The extension keeps up to 100 delivered receipts. Older captures remain available in the desktop app.
+
+### X and Reddit
+
+Choose **Enable X buttons** or **Enable Reddit buttons** in the popup. Each option asks for access to that site's supported domains. Use the same control to revoke it.
+
+Expand the post first, then click **+ Clivo**. Clivo saves visible text, the permalink, the post ID, and available author and publication details. Media, quoted posts, and comment threads are outside the capture. If a site layout changes, select the passage manually.
+
+Choose **✓ Saved · Edit** to add a note or collection. A repeated save of the same post keeps the first excerpt. If the post was saved in a different browser, edit it in the desktop library.
+
+## Notion
+
+Clivo works without a Notion connection. To send a snapshot, create an internal connection with read and insert access and share the target database with it.
+
+| Suggested property | Notion type | Required |
+| --- | --- | --- |
+| Name | Title | Yes |
+| Clivo export ID | Text | Yes |
+| Source URL | URL | No |
+| Captured at | Date | No |
+| Collection | Text | No |
+
+1. In **Connections → Notion**, enter the token and the database URL or ID.
+2. Choose **Test connection**. Select the data source if the database offers several.
+3. Review the property mapping and choose **Save connection**. Each field needs a distinct property.
+4. Save any pending edits to a capture. Choose **Send to Notion**, review the destination, excerpt, and note, then confirm.
+
+Each delivery records a specific revision and destination. Sending the same revision to the same destination reuses its export record. Editing a note later leaves the remote page alone.
+
+If delivery is uncertain, go to **Exports → Check delivery**. Clivo looks up the export ID and verifies the page properties and blocks. If a page is missing, duplicated, or edited, inspect the destination manually. The local snapshot stays available for comparison. Automated tests simulate these requests. A live Notion workspace has not been verified.
+
+## Backups and restore
+
+Open **Settings → Show library in Finder** to locate the active database. Keep it outside synced folders. Treat the database and exported files as private.
+
+| Action | What it does |
+| --- | --- |
+| **Back up** | Writes a consistent SQLite copy, including the encrypted Notion token if connected. Access to the token depends on the macOS Keychain. |
+| **Export** | Writes a JSON file with captures, collections, IDs, and export history, plus a Markdown copy for reading. Connection credentials and browser edit tokens are excluded. |
+| **Restore** | Imports a Clivo JSON file into a library with no captures or collections. The limit is 32 MiB, 1,000 captures, and 1,000 collections. |
+
+For a large library, use a SQLite backup. A JSON export can exceed the restore limits. Clivo also takes a backup beside the database before a schema migration. Restored Notion history never starts a delivery on its own. Reconnect Notion separately if needed.

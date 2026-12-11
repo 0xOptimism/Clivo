@@ -1,0 +1,469 @@
+import { useCallback, useState, useEffect, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import {
+  AlertCircle,
+  Archive,
+  ArrowUpRight,
+  BookOpen,
+  CheckCircle2,
+  Folder,
+  FolderPlus,
+  Inbox,
+  Library,
+  Link2,
+  LoaderCircle,
+  Plus,
+  Search,
+  Settings,
+  Star,
+  Upload,
+  X,
+} from 'lucide-react';
+import type { Capture } from '../shared';
+import { CaptureModal, Modal } from './CaptureDialog';
+import { CaptureList } from './CaptureList';
+import { Connections } from './Connections';
+import { ExportHistory } from './ExportHistory';
+import { Reader } from './Reader';
+import { SettingsPage } from './Settings';
+import { isLibraryView, type View, type SourceKind } from './libraryTypes';
+import { useLibrary } from './useLibrary';
+import './style.css';
+const api = window.clivo;
+function App() {
+  const [view, setView] = useState<View>('all');
+  const [collection, setCollection] = useState<string | null>(null);
+  const [kind, setKind] = useState<SourceKind>('all');
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState<string | null>(null);
+  const [modal, setModal] = useState<'capture' | 'collection' | 'send' | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState(0);
+  const busy = pending > 0;
+  const [compactReader, setCompactReader] = useState(false);
+  const library = useLibrary({ query, view, collection, selected, kind }, setError);
+  const { data } = library;
+  const canLeave = useCallback(() => {
+    return !dirty || window.confirm('Discard unsaved changes to this note?');
+  }, [dirty]);
+  const go = useCallback(
+    (next: View, id: string | null = null) => {
+      if (!canLeave()) return;
+      setView(next);
+      setCollection(id);
+      setSelected(null);
+      setCompactReader(false);
+      setDirty(false);
+    },
+    [canLeave],
+  );
+  const theme = data?.theme;
+  useEffect(() => {
+    if (theme) document.documentElement.dataset.theme = theme;
+  }, [theme]);
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(() => setMessage(''), 4000);
+    return () => clearTimeout(timer);
+  }, [message]);
+  useEffect(() => {
+    const listener = (e: KeyboardEvent) => {
+      if (modal || !(e.metaKey || e.ctrlKey)) return;
+      if (e.key === 'f') {
+        e.preventDefault();
+        document.querySelector<HTMLInputElement>('#search')?.focus();
+      }
+      if (e.key === ',') {
+        e.preventDefault();
+        go('settings');
+      }
+      if (e.key === 'n') {
+        e.preventDefault();
+        setModal('capture');
+      }
+    };
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, [go, modal]);
+  async function act<T = unknown>(
+    op: string,
+    payload?: unknown,
+    success?: string,
+  ): Promise<T | undefined> {
+    setError('');
+    setPending((count) => count + 1);
+    try {
+      const result = await api.call<T>(op, payload);
+      if (success && result !== false) setMessage(success);
+      return result;
+    } catch (e) {
+      setError((e as Error).message);
+      return undefined;
+    } finally {
+      setPending((count) => count - 1);
+    }
+  }
+  useEffect(
+    () =>
+      api.onNavigate((next) => {
+        if (!modal && next === 'settings') go('settings');
+      }),
+    [go, modal],
+  );
+  if (!data)
+    return (
+      <div className="splash">
+        <img src="./clivo.png" width="56" height="56" alt="" />
+        <h1>Clivo</h1>
+        <p>{error || 'Opening your library…'}</p>
+      </div>
+    );
+  const active = library.detail?.capture.id === selected ? library.detail.capture : undefined;
+  const title = collection
+    ? data.collections.find((c) => c.id === collection)?.name || 'Collection'
+    : {
+        all: 'All captures',
+        inbox: 'Inbox',
+        starred: 'Starred',
+        archive: 'Archive',
+        exports: 'Exports',
+        connections: 'Connections',
+        settings: 'Settings',
+      }[view];
+  const job = library.detail?.export || undefined;
+  const libraryView = isLibraryView(view);
+  return (
+    <div className="app-shell">
+      <header className="titlebar">
+        <div className="title-brand">
+          <img src="./clivo.png" width="30" height="30" alt="" />
+          Clivo
+        </div>
+        <label className="search">
+          <Search size={16} />
+          <input
+            id="search"
+            aria-label="Search captures"
+            maxLength={500}
+            placeholder="Search your captures"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              if (!libraryView) go('all');
+            }}
+          />
+          <kbd>⌘ F</kbd>
+        </label>
+        <button type="button" className="primary new-capture" onClick={() => setModal('capture')}>
+          <Plus size={16} />
+          New capture
+        </button>
+      </header>
+      <div className="workspace">
+        <aside className="sidebar">
+          <div className="sidebar-top">
+            <div className="sidebar-label">LIBRARY</div>
+            <Nav
+              icon={<Library size={17} />}
+              label="All captures"
+              selected={view === 'all' && !collection}
+              count={data.counters.all}
+              onClick={() => go('all')}
+            />
+            <Nav
+              icon={<Inbox size={17} />}
+              label="Inbox"
+              selected={view === 'inbox'}
+              onClick={() => go('inbox')}
+            />
+            <Nav
+              icon={<Star size={17} />}
+              label="Starred"
+              selected={view === 'starred'}
+              onClick={() => go('starred')}
+            />
+            <div className="sidebar-label collection-heading">
+              COLLECTIONS
+              <button
+                type="button"
+                className="icon"
+                aria-label="New collection"
+                onClick={() => setModal('collection')}
+              >
+                <Plus size={14} />
+              </button>
+            </div>
+            {data.collections.length ? (
+              data.collections.map((c) => (
+                <Nav
+                  key={c.id}
+                  icon={<Folder size={17} />}
+                  label={c.name}
+                  count={c.count}
+                  selected={collection === c.id}
+                  onClick={() => go('all', c.id)}
+                />
+              ))
+            ) : (
+              <button
+                type="button"
+                className="empty-collections"
+                onClick={() => setModal('collection')}
+              >
+                <FolderPlus size={16} />
+                Create a collection
+              </button>
+            )}
+          </div>
+          <div className="sidebar-bottom">
+            <Nav
+              icon={<Archive size={17} />}
+              label="Archive"
+              selected={view === 'archive'}
+              onClick={() => go('archive')}
+            />
+            <Nav
+              icon={<Upload size={17} />}
+              label="Exports"
+              selected={view === 'exports'}
+              onClick={() => go('exports')}
+            />
+            <Nav
+              icon={<Link2 size={17} />}
+              label="Connections"
+              selected={view === 'connections'}
+              onClick={() => go('connections')}
+            />
+            <Nav
+              icon={<Settings size={17} />}
+              label="Settings"
+              selected={view === 'settings'}
+              onClick={() => go('settings')}
+            />
+            <div className="local-status">
+              <span className="status-dot" />
+              Saved on this Mac
+            </div>
+          </div>
+        </aside>
+        {libraryView ? (
+          <>
+            <CaptureList
+              page={library.page}
+              collections={data.collections}
+              title={title}
+              query={query}
+              view={view}
+              kind={kind}
+              selected={selected}
+              compactReader={compactReader}
+              loading={library.loading}
+              setKind={setKind}
+              clearSearch={() => setQuery('')}
+              onSelect={(id) => {
+                if (id !== selected && !canLeave()) return;
+                setSelected(id);
+                setCompactReader(true);
+              }}
+              onCreate={() => setModal('capture')}
+              loadMore={library.loadPage}
+            />
+            <main className={'reader ' + (compactReader ? 'reader-visible' : '')}>
+              {selected && !active ? (
+                <div className="reader-welcome">
+                  <LoaderCircle size={24} className={library.detailLoading ? 'spin' : ''} />
+                  <p>
+                    {library.detailLoading ? 'Loading capture…' : 'Select a capture to try again.'}
+                  </p>
+                </div>
+              ) : active ? (
+                <Reader
+                  key={active.id}
+                  capture={active}
+                  data={data}
+                  job={job}
+                  act={act}
+                  onSend={() => setModal('send')}
+                  onBack={() => setCompactReader(false)}
+                  onDirty={setDirty}
+                />
+              ) : (
+                <div className="reader-welcome">
+                  <BookOpen size={30} strokeWidth={1.4} />
+                  <h1>Select a capture</h1>
+                  <p>Open a saved link or passage to read it and edit your note.</p>
+                </div>
+              )}
+            </main>
+          </>
+        ) : (
+          <main className="page">
+            <div className="page-heading">
+              <h1>{title}</h1>
+            </div>
+            {view === 'connections' && <Connections data={data} act={act} />}
+            {view === 'settings' && <SettingsPage data={data} act={act} />}
+            {view === 'exports' && (
+              <ExportHistory
+                page={library.exports}
+                loading={library.exportsLoading}
+                busy={busy}
+                act={act}
+                loadMore={library.loadExports}
+                onConnect={() => go('connections')}
+              />
+            )}
+          </main>
+        )}
+      </div>
+      {error && (
+        <div className="notice error" role="alert">
+          <AlertCircle size={17} />
+          <span>{error}</span>
+          <button
+            type="button"
+            className="icon"
+            aria-label="Dismiss error"
+            onClick={() => setError('')}
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+      {message && (
+        <div className="notice" role="status">
+          <CheckCircle2 size={17} />
+          {message}
+        </div>
+      )}
+      {modal === 'capture' && (
+        <CaptureModal
+          collections={data.collections}
+          defaultCollection={collection}
+          onClose={() => setModal(null)}
+          onSave={async (value) => {
+            if (!canLeave()) return;
+            const c = await act<Capture>('capture.create', value, 'Saved on your Mac.');
+            if (c) {
+              setSelected(c.id);
+              setView('all');
+              setCollection(null);
+              setQuery('');
+              setKind('all');
+              setDirty(false);
+              setModal(null);
+              setCompactReader(true);
+            }
+          }}
+        />
+      )}
+      {modal === 'collection' && (
+        <Modal title="New collection" onClose={() => setModal(null)}>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const name = new FormData(e.currentTarget).get('name');
+              const id = await act<string>('collection.create', { name });
+              if (id) {
+                setModal(null);
+                go('all', id);
+              }
+            }}
+          >
+            <label>
+              Collection name
+              <input name="name" placeholder="e.g. Field notes" required maxLength={80} />
+            </label>
+            <div className="modal-actions">
+              <button className="secondary" type="button" onClick={() => setModal(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="primary" disabled={busy}>
+                Create collection
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {modal === 'send' && active && (
+        <Modal
+          title="Send this snapshot to Notion?"
+          subtitle="The local original stays in Clivo. Future edits create a new snapshot."
+          onClose={() => setModal(null)}
+        >
+          <div className="export-preview">
+            <span className="eyebrow">{data.config?.label || 'No destination connected'}</span>
+            <h3>{active.title}</h3>
+            <p>
+              {active.domain} · Revision {active.revision}
+            </p>
+            <blockquote>{active.excerpt || 'Link only — no article text.'}</blockquote>
+            {active.note && <p>{active.note}</p>}
+          </div>
+          <div className="modal-actions">
+            <button type="button" className="secondary" onClick={() => setModal(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="primary"
+              disabled={!data.config || busy}
+              onClick={async () => {
+                const result = await act(
+                  'export.send',
+                  { id: active.id, revision: active.revision },
+                  'Snapshot added to the delivery queue.',
+                );
+                if (result) setModal(null);
+              }}
+            >
+              <Upload size={15} />
+              Send to Notion
+            </button>
+          </div>
+          {!data.config && (
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                setModal(null);
+                go('connections');
+              }}
+            >
+              Set up Notion first <ArrowUpRight size={13} />
+            </button>
+          )}
+        </Modal>
+      )}
+    </div>
+  );
+}
+function Nav({
+  icon,
+  label,
+  selected,
+  onClick,
+  count,
+}: {
+  icon: ReactNode;
+  label: string;
+  selected: boolean;
+  onClick: () => void;
+  count?: number;
+}) {
+  return (
+    <button
+      type="button"
+      aria-current={selected ? 'page' : undefined}
+      className={'nav-item ' + (selected ? 'selected' : '')}
+      onClick={onClick}
+    >
+      {icon}
+      <span>{label}</span>
+      {count !== undefined && <small>{count}</small>}
+    </button>
+  );
+}
+createRoot(document.getElementById('root')!).render(<App />);

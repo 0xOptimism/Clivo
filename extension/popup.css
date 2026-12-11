@@ -1,0 +1,171 @@
+@import url("tokens.css");
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  width: 360px;
+  max-height: 570px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 18px 20px;
+  background: var(--reader);
+  color: var(--text);
+  font:
+    14px / 1.5 -apple-system,
+    system-ui,
+    sans-serif;
+}
+header,
+.brand,
+nav,
+.site-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+header {
+  justify-content: space-between;
+}
+.brand {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+nav {
+  margin-top: 16px;
+  border-bottom: 1px solid var(--line);
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-text);
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.tab,
+.link {
+  background: none;
+  color: var(--secondary);
+}
+.tab {
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  padding: 8px 3px;
+  margin-right: 10px;
+}
+.tab.active {
+  color: var(--accent);
+  border-color: currentColor;
+}
+.link {
+  font-size: 13px;
+  padding: 4px;
+  color: var(--accent);
+}
+label {
+  display: block;
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--secondary);
+}
+input,
+textarea,
+select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px;
+  background: var(--input);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+textarea {
+  resize: vertical;
+}
+#source {
+  margin: 5px 0 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+summary {
+  cursor: pointer;
+  color: var(--secondary);
+  margin: 12px 0;
+}
+#save {
+  width: 100%;
+}
+#status,
+#recent {
+  margin: 12px 0;
+  color: var(--secondary);
+}
+#status:empty {
+  margin: 0;
+}
+.quick {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+}
+.quick h2 {
+  font-size: 13px;
+  font-weight: 600;
+}
+.secondary,
+.receipt {
+  background: transparent;
+  color: var(--secondary);
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+#retry {
+  margin-top: 12px;
+}
+.receipt {
+  width: 100%;
+  margin: 4px 0;
+  text-align: left;
+}
+.receipt strong,
+.receipt small {
+  display: block;
+}
+.receipt strong {
+  overflow-wrap: anywhere;
+}
+.receipt small {
+  font-size: 12px;
+  margin-top: 4px;
+  color: var(--muted);
+}
+#editor h2 {
+  font-size: 18px;
+}
+#edit-save,
+#edit-cancel {
+  margin-top: 12px;
+}

@@ -1,0 +1,56 @@
+{
+  "name": "clivo",
+  "productName": "Clivo",
+  "version": "0.2.0",
+  "description": "Save web passages, links and notes in a local macOS library.",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/0xOptimism/Clivo.git"
+  },
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "test": "npm run build && ELECTRON_RUN_AS_NODE=1 electron dist-tests/tests.cjs",
+    "lint": "biome lint . --diagnostic-level=error",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test",
+    "typecheck": "tsc --noEmit",
+    "package": "npm run build && node scripts/package.mjs",
+    "rebuild": "electron-rebuild -f -w better-sqlite3",
+    "test:ui": "node tests/smoke.cjs",
+    "test:browser": "node tests/browser.cjs",
+    "test:performance": "npm run build && ELECTRON_RUN_AS_NODE=1 electron dist-tests/performance.cjs",
+    "test:pagination": "node tests/pagination.cjs",
+    "test:social": "node tests/social.cjs",
+    "test:cold-wake": "node tests/cold-wake.cjs",
+    "format": "biome format --write .",
+    "format:check": "biome format ."
+  },
+  "author": "Yannis",
+  "license": "MIT",
+  "dependencies": {
+    "better-sqlite3": "13.0.3",
+    "lucide-react": "1.61.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@electron/packager": "20.3.0",
+    "@electron/rebuild": "4.2.1",
+    "@types/better-sqlite3": "9.6.0",
+    "@types/chrome": "0.3.10",
+    "@types/node": "26.6.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "electron": "45.0.0",
+    "esbuild": "0.28.2",
+    "playwright": "1.64.1",
+    "typescript": "7.0.2"
+  },
+  "engines": {
+    "node": ">=22.22.0"
+  }
+}
