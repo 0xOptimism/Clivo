@@ -1,6 +1,13 @@
 # Contributing to Clivo
 
-Thanks for taking the time to improve Clivo. A short reproduction, a clearer setup instruction, or a test for a browser layout we missed is a useful contribution. For a large change, open an issue first so we can agree on the behavior.
+Thanks for helping improve Clivo. Whether you’re sharing an idea or opening your first pull request, you’re welcome here.
+
+## Ways to contribute
+
+- [Suggest a feature](https://github.com/0xOptimism/Clivo/issues/new?template=feature.yml). Tell us what you’re trying to do and how the change would help. A short example is enough to start a discussion.
+- [Report a bug](https://github.com/0xOptimism/Clivo/issues/new?template=bug.yml). Include the steps to reproduce it, what you expected, and what happened. Use fictional passages and URLs.
+- **Improve the documentation.** If a step in the [user guide](docs/guide.md) was hard to follow, tell us where you got stuck or suggest clearer wording.
+- **Contribute code or tests.** A fix for a search problem or a test for a browser layout we missed is a good place to start. For larger changes, open an issue first so we can agree on the behavior before you begin.
 
 ## Start with an empty library
 

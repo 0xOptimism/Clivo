@@ -53,7 +53,9 @@ Closing the window keeps Clivo in the menu bar. Press **⌘Q** to quit.
 
 ## Contribute
 
-Bug reports, small fixes, and documentation improvements are welcome. A good first contribution is a small, synthetic example that reproduces a capture or search problem. Leave private URLs and notes out of reports.
+All contributions are welcome. You can [report a bug](https://github.com/0xOptimism/Clivo/issues/new?template=bug.yml), clarify a step in the setup guide, add a test, or submit a fix.
+
+Have an idea that would make it easier to save, organize, or find passages? [Suggest a feature](https://github.com/0xOptimism/Clivo/issues/new?template=feature.yml) and tell us how you’d use it. A short example is enough. Please leave private notes and URLs out of public issues.
 
 The [contributor guide](CONTRIBUTING.md) covers the Electron and SQLite architecture, isolated test libraries, and the checks to run for each part of the project.
 

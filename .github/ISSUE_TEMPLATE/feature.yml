@@ -1,0 +1,20 @@
+name: Feature request
+description: Suggest a new feature or an improvement to Clivo.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing your idea. A short example is enough.
+        Please use fictional passages and example.com URLs to keep your library private.
+  - type: textarea
+    id: use-case
+    attributes:
+      label: What would you like to do?
+      placeholder: I often save several passages from the same article and want to review them in the order they appear on the page.
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: How could Clivo help?
+      description: If you have a particular change in mind, describe how you’d use it.
