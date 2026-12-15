@@ -10,6 +10,14 @@ Press **⌘N** to save a link or passage, **⌘F** to search, and **⌘,** for s
 
 If another editor saves a newer revision while you type, Clivo keeps your draft visible. Copy the parts you want to keep, choose **Discard draft and reload**, then merge your changes into the latest note.
 
+### Related captures
+
+Expand **Related captures** below the title to see up to three suggestions, each with the words the two captures share. Choose one to read it, then use the back arrow to return. Your search and filters stay in place. If you have an unsaved note, cancel the prompt and save your draft before leaving.
+
+Clivo compares titles, excerpts, and saved notes on this Mac. It favors distinctive words and two-word phrases, especially in titles and notes. Suggestions can come from any collection. Archived captures count toward word frequency but never appear as suggestions.
+
+The section stays hidden when there’s no match. Short terms, common words, and ideas expressed in different words can go undetected.
+
 ## Browser capture
 
 [Install the browser extension and bridge](../README.md#save-from-your-browser). On an HTTP or HTTPS page, select text and open the extension. You can save the link alone by leaving the passage blank. Passages are limited to 20,000 characters and notes to 5,000. The extension skips selections in editable fields. For inaccessible frames, internal pages, or embedded PDFs, copy a public source URL and use **New capture**.

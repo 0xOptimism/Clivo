@@ -1159,3 +1159,74 @@ svg.star-filled {
   font: inherit;
   font-size: 12px;
 }
+
+.related {
+  margin-top: 20px;
+  max-width: 720px;
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 12px;
+}
+.related summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 550;
+  padding: 11px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+  border-radius: inherit;
+}
+.related summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.related summary svg:last-child {
+  margin-left: auto;
+}
+.related[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.related[open] .related-preview {
+  display: none;
+}
+.related-preview,
+.related-source {
+  color: var(--muted);
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.related-preview {
+  margin-left: 4px;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+}
+.related button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 16px;
+  text-align: left;
+  width: 100%;
+  padding: 13px 15px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  background: none;
+}
+.related button:last-child {
+  border-radius: 0 0 9px 9px;
+}
+.related button svg {
+  grid-area: 1 / 2 / 4 / 3;
+  align-self: center;
+}
+.related button strong {
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--text);
+}
+.related summary:hover,
+.related button:hover {
+  background: var(--hover);
+}

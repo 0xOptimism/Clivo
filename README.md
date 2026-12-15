@@ -26,6 +26,14 @@ npm start
 
 Choose **New capture** (⌘N), enter a URL and title, and paste a passage. Add a note and save. Try searching for a word that appears only in the note (⌘F). You can star a capture, move it into a collection, or archive it.
 
+## Find related captures
+
+Write *nocturnal pollinators* in a note about an orchard, and Clivo can surface a field report about moths you saved last spring. Expand **Related captures** below the title to see what the two have in common.
+
+![Clivo suggests “Who visits a flower at midnight?” because the captures share “nocturnal pollinators” and “moths”](docs/related-captures.png)
+
+Follow a match across collections and use the back arrow to return to your search. [How Clivo finds matches on your Mac](docs/guide.md#related-captures)
+
 ## Save from your browser
 
 1. In Clivo, go to **Connections → Brave & Chrome → Show extension folder**.

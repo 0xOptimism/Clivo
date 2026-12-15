@@ -27,6 +27,72 @@ async function launch() {
   await page.getByRole('heading', { name: 'Select a capture', exact: true }).waitFor();
   return page;
 }
+async function checkRelatedCaptures(page) {
+  await page.getByRole('button', { name: 'Back to captures', exact: true }).click();
+  await page.evaluate(async () => {
+    await window.clivo.call('capture.create', {
+      id: crypto.randomUUID(),
+      title: 'The orchard after dark',
+      url: 'https://garden.example/orchard',
+      excerpt: 'A camera follows moths as they carry pollen between apple blossoms.',
+      note: 'Look for nocturnal pollinators closer to home.',
+    });
+  });
+  await page.getByLabel('Source type').selectOption('web');
+  await page.locator('#search').fill('orchard');
+  await page.locator('.capture-row').getByText('The orchard after dark').click();
+  const note = page.getByLabel('Your note', { exact: true });
+  await note.fill('Keep this draft');
+  // A new connection can arrive while a different capture is open for editing.
+  const target = await page.evaluate(async () => {
+    const collectionId = await window.clivo.call('collection.create', { name: 'Field reports' });
+    return window.clivo.call('capture.create', {
+      id: crypto.randomUUID(),
+      collectionId,
+      title: 'Who visits a flower at midnight?',
+      url: 'https://fieldnotes.example/midnight',
+      excerpt: 'Nocturnal pollinators account for many visits missed by daytime surveys.',
+      note: 'Track moths on warm evenings.',
+    });
+  });
+  const summary = page.locator('.related summary');
+  await summary.press('Enter');
+  const match = page.getByRole('button', { name: /Who visits a flower at midnight/ });
+  await match.getByText(/nocturnal pollinators/).waitFor();
+  await page.evaluate(() => {
+    window.confirm = () => false;
+  });
+  await match.click();
+  assert.equal(await note.inputValue(), 'Keep this draft');
+  await note.fill('Look for nocturnal pollinators closer to home.');
+  await page.mouse.move(0, 0);
+  await note.blur();
+  await page
+    .locator('.related')
+    .screenshot({ path: join(project, 'screenshots/related-captures.png') });
+  await match.click();
+  await page.locator('.reader h1').getByText('Who visits a flower at midnight?').waitFor();
+  const back = page.getByRole('button', { name: 'Back to previous capture' });
+  await note.fill('Keep this second draft');
+  await back.click();
+  assert.equal(await note.inputValue(), 'Keep this second draft');
+  await note.fill(target.note);
+  await page.evaluate(() => {
+    delete window.confirm;
+  });
+  await back.click();
+  await page.locator('.reader h1').getByText('The orchard after dark').waitFor();
+  await summary.waitFor();
+  await page.evaluate(
+    (id) => window.clivo.call('capture.flag', { id, field: 'archived', value: true }),
+    target.id,
+  );
+  await summary.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Back to captures', exact: true }).click();
+  assert.equal(await page.locator('#search').inputValue(), 'orchard');
+  assert.equal(await page.getByLabel('Source type').inputValue(), 'web');
+  assert.equal(await page.locator('.capture-row').count(), 1);
+}
 (async () => {
   mkdirSync(join(project, 'screenshots'), { recursive: true });
   let page = await launch();
@@ -117,6 +183,10 @@ async function launch() {
     false,
   );
   assert.equal((await host({ version: 1, operation: 'state' })).ok, false);
+  assert.equal(
+    (await host({ version: 1, operation: 'capture.related', payload: { id: nativeInput.id } })).ok,
+    false,
+  );
   assert.equal((await host({ version: 1, operation: 'status' }, false)).ok, false);
   await page.getByRole('button', { name: 'All captures', exact: false }).click();
   await page.getByRole('button', { name: /Test · A source saved from the browser/ }).waitFor();
@@ -147,6 +217,7 @@ async function launch() {
   await page.getByRole('button', { name: 'All captures', exact: false }).click();
   await app.close();
   page = await launch();
+  page.on('pageerror', (e) => consoleErrors.push(e.message));
   await page.waitForFunction(() => document.querySelectorAll('.capture-row').length === 2);
   assert.equal(await page.locator('.capture-row').count(), 2);
   await page.getByRole('button', { name: /Test · Keep the useful parts/ }).click();
@@ -168,6 +239,10 @@ async function launch() {
     'Restart retained both captures, star and edited note; missing Notion destination prevents delivery',
   );
   results.push('Dark/light views and compact window screenshots captured on the Mac');
+  await checkRelatedCaptures(page);
+  results.push(
+    'Related captures refresh during editing, protect drafts and preserve filtered results',
+  );
   assert.deepEqual(consoleErrors, []);
   results.push('No renderer exceptions');
   await app.close();
@@ -183,6 +258,7 @@ async function launch() {
       'connections.png',
       'settings-light.png',
       'library-compact.png',
+      'related-captures.png',
     ],
     notionLiveDeliveryTested: false,
     braveExtensionInstalledInPersonalProfile: false,
