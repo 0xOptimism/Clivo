@@ -10,7 +10,7 @@ The original excerpt stays intact as you edit your notes. Your library works off
 
 ![Clivo showing a saved passage about field notebooks, its source, and a separate personal note](docs/library.png)
 
-**0.2.0 · Alpha for Apple Silicon Macs** · [User guide](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [Report a bug](https://github.com/0xOptimism/Clivo/issues/new?template=bug.yml)
+**0.2.0 · Alpha for Apple Silicon Macs** · [User guide](docs/guide.md) · [Roadmap](https://github.com/users/0xOptimism/projects/2/views/1) · [Contributing](CONTRIBUTING.md) · [Report a bug](https://github.com/0xOptimism/Clivo/issues/new?template=bug.yml)
 
 ## Try it locally
 
@@ -52,6 +52,10 @@ The app is at `release/Clivo-darwin-arm64/Clivo.app`. This is an ad hoc signed d
 Closing the window keeps Clivo in the menu bar. Press **⌘Q** to quit.
 
 ## Contribute
+
+What if the page you quoted changes or disappears? [Rewind](https://github.com/0xOptimism/Clivo/issues/2) is our plan for saving a readable copy offline and comparing it with later versions.
+
+Browse [good first issues](https://github.com/0xOptimism/Clivo/issues?q=is%3Aissue%20is%3Aopen%20no%3Aassignee%20label%3A%22good%20first%20issue%22) or [all tasks seeking help](https://github.com/0xOptimism/Clivo/issues?q=is%3Aissue%20is%3Aopen%20no%3Aassignee%20label%3A%22help%20wanted%22). [See how to pick an issue](CONTRIBUTING.md#pick-an-issue) before you start.
 
 All contributions are welcome. You can [report a bug](https://github.com/0xOptimism/Clivo/issues/new?template=bug.yml), clarify a step in the setup guide, add a test, or submit a fix.
 

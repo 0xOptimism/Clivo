@@ -9,6 +9,16 @@ Thanks for helping improve Clivo. Whether you’re sharing an idea or opening yo
 - **Improve the documentation.** If a step in the [user guide](docs/guide.md) was hard to follow, tell us where you got stuck or suggest clearer wording.
 - **Contribute code or tests.** A fix for a search problem or a test for a browser layout we missed is a good place to start. For larger changes, open an issue first so we can agree on the behavior before you begin.
 
+## Pick an issue
+
+Anyone can take on an unassigned task on the [Rewind board](https://github.com/users/0xOptimism/projects/2/views/1). Check the issue for prerequisites, recent comments and linked pull requests. If nobody is working on it, leave a comment with your plan so a maintainer can assign it to you.
+
+Look for `good first issue` if you’re new to Clivo. For example, you can [write a sample article](https://github.com/0xOptimism/Clivo/issues/13) with a text editor and a browser or [prepare comparison examples](https://github.com/0xOptimism/Clivo/issues/14) with Node.js. Both tasks include their own checks and need no Mac or Clivo build.
+
+The `help wanted` label also covers larger tasks. Difficulty estimates how much of the code you’ll need to understand. Priority reflects the planned order of work, starting with offline reading, followed by version comparisons and optional images.
+
+In your pull request, use the number of the task you completed, for example `Closes #13`. Leave the parent issue open for the remaining work.
+
 ## Start with an empty library
 
 Follow the [installation instructions](README.md#try-it-locally) on an Apple Silicon Mac. After installing dependencies and rebuilding SQLite, start a development session with a temporary library.
