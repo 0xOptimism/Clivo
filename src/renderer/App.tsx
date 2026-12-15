@@ -35,7 +35,8 @@ function App() {
   const [collection, setCollection] = useState<string | null>(null);
   const [kind, setKind] = useState<SourceKind>('all');
   const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState<string | null>(null);
+  const [trail, setTrail] = useState<string[]>([]);
+  const selected = trail.at(-1) ?? null;
   const [modal, setModal] = useState<'capture' | 'collection' | 'send' | null>(null);
   const [dirty, setDirty] = useState(false);
   const [message, setMessage] = useState('');
@@ -48,12 +49,29 @@ function App() {
   const canLeave = useCallback(() => {
     return !dirty || window.confirm('Discard unsaved changes to this note?');
   }, [dirty]);
+  function navigateReader(next: string[]) {
+    if (next.at(-1) !== selected) {
+      if (!canLeave()) return;
+      setDirty(false);
+    }
+    setTrail(next);
+    setCompactReader(true);
+  }
+  function followRelated(id: string) {
+    // Revisiting a capture closes the loop instead of growing the history forever.
+    const earlier = trail.indexOf(id);
+    navigateReader(earlier < 0 ? [...trail, id] : trail.slice(0, earlier + 1));
+  }
+  function readerBack() {
+    if (trail.length > 1) navigateReader(trail.slice(0, -1));
+    else setCompactReader(false);
+  }
   const go = useCallback(
     (next: View, id: string | null = null) => {
       if (!canLeave()) return;
       setView(next);
       setCollection(id);
-      setSelected(null);
+      setTrail([]);
       setCompactReader(false);
       setDirty(false);
     },
@@ -120,7 +138,8 @@ function App() {
         <p>{error || 'Opening your library…'}</p>
       </div>
     );
-  const active = library.detail?.capture.id === selected ? library.detail.capture : undefined;
+  const detail = library.detail?.capture.id === selected ? library.detail : null;
+  const active = detail?.capture;
   const title = collection
     ? data.collections.find((c) => c.id === collection)?.name || 'Collection'
     : {
@@ -132,7 +151,6 @@ function App() {
         connections: 'Connections',
         settings: 'Settings',
       }[view];
-  const job = library.detail?.export || undefined;
   const libraryView = isLibraryView(view);
   return (
     <div className="app-shell">
@@ -262,11 +280,7 @@ function App() {
               loading={library.loading}
               setKind={setKind}
               clearSearch={() => setQuery('')}
-              onSelect={(id) => {
-                if (id !== selected && !canLeave()) return;
-                setSelected(id);
-                setCompactReader(true);
-              }}
+              onSelect={(id) => navigateReader([id])}
               onCreate={() => setModal('capture')}
               loadMore={library.loadPage}
             />
@@ -278,15 +292,16 @@ function App() {
                     {library.detailLoading ? 'Loading capture…' : 'Select a capture to try again.'}
                   </p>
                 </div>
-              ) : active ? (
+              ) : detail ? (
                 <Reader
-                  key={active.id}
-                  capture={active}
+                  key={detail.capture.id}
+                  detail={detail}
                   data={data}
-                  job={job}
                   act={act}
                   onSend={() => setModal('send')}
-                  onBack={() => setCompactReader(false)}
+                  hasPrevious={trail.length > 1}
+                  onRelated={followRelated}
+                  onBack={readerBack}
                   onDirty={setDirty}
                 />
               ) : (
@@ -347,7 +362,7 @@ function App() {
             if (!canLeave()) return;
             const c = await act<Capture>('capture.create', value, 'Saved on your Mac.');
             if (c) {
-              setSelected(c.id);
+              setTrail([c.id]);
               setView('all');
               setCollection(null);
               setQuery('');

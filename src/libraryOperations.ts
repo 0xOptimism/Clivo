@@ -4,6 +4,7 @@ export const libraryOperations = [
   'get',
   'set',
   'captureDetail',
+  'relatedCaptures',
   'capturePage',
   'exportPage',
   'metadata',

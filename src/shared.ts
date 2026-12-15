@@ -114,6 +114,9 @@ export type CaptureSummary = Pick<
   kind: 'web' | 'tweet' | 'reddit';
 };
 export type ExportSummary = Omit<ExportJob, 'snapshot' | 'destination'>;
+export type RelatedCapture = Pick<Capture, 'id' | 'title' | 'domain' | 'createdAt'> & {
+  terms: string[];
+};
 export type CaptureDetail = { capture: Capture; export: ExportSummary | null };
 export type Page<T> = { items: T[]; nextCursor: string | null; total: number };
 export type ChangeEvent = {

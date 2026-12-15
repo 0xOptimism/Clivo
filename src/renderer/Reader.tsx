@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Archive, ArrowLeft, ArrowUpRight, CheckCircle2, Folder, Link2, Star } from 'lucide-react';
-import type { AppState, Capture, ExportSummary } from '../shared';
+import type { AppState, Capture, CaptureDetail, ExportSummary } from '../shared';
+import { RelatedCaptures } from './RelatedCaptures';
 import { date, relative, type Action } from './libraryTypes';
 const deliveryLabels: Record<ExportSummary['state'], string> = {
   queued: 'Queued',
@@ -11,19 +12,21 @@ const deliveryLabels: Record<ExportSummary['state'], string> = {
 };
 
 export function Reader({
-  capture: c,
+  detail: { capture: c, export: job },
   data,
-  job,
   act,
   onSend,
+  hasPrevious,
+  onRelated,
   onBack,
   onDirty,
 }: {
-  capture: Capture;
+  detail: CaptureDetail;
   data: AppState;
-  job?: ExportSummary;
   act: Action;
   onSend: () => void;
+  hasPrevious: boolean;
+  onRelated: (id: string) => void;
   onBack: () => void;
   onDirty: (value: boolean) => void;
 }) {
@@ -35,6 +38,7 @@ export function Reader({
   const current = draft ?? latest;
   const dirty = draft !== null;
   const conflict = draft !== null && draft.revision !== latest.revision;
+  const backLabel = hasPrevious ? 'Back to previous capture' : 'Back to captures';
 
   function edit(note: string, collectionId: string | null) {
     if (note === latest.note && collectionId === latest.collectionId) {
@@ -75,9 +79,10 @@ export function Reader({
       <div className="reader-toolbar">
         <button
           type="button"
-          className="icon reader-back"
+          className={hasPrevious ? 'icon' : 'icon reader-back'}
           onClick={onBack}
-          aria-label="Back to captures"
+          aria-label={backLabel}
+          title={backLabel}
         >
           <ArrowLeft size={17} />
         </button>
@@ -133,6 +138,7 @@ export function Reader({
             Open original <ArrowUpRight size={13} />
           </button>
         </div>
+        <RelatedCaptures captureId={c.id} onSelect={onRelated} />
         {c.excerpt ? (
           <blockquote className="source-quote">{c.excerpt}</blockquote>
         ) : (

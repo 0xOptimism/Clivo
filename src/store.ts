@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile, writeFile, stat } from 'node:fs/promises';
 import { z } from 'zod';
+import { relatedCaptures } from './related';
 import {
   captureSchema,
   deliveryFlag,
@@ -385,6 +386,9 @@ export class Store {
       )
       .get(id, capture.revision) as ExportSummary | undefined;
     return { capture, export: job || null };
+  }
+  relatedCaptures(id: string) {
+    return relatedCaptures(this.db, this.capture(z.string().uuid().parse(id)));
   }
   exportPage(input: { cursor?: string | null; limit?: number } = {}): Page<ExportSummary> {
     const q = z

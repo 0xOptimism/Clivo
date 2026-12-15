@@ -96,6 +96,8 @@ async function call(operation: string, payload: Record<string, unknown> = {}) {
       return store.capturePage(payload ?? {});
     case 'capture.get':
       return store.captureDetail(z.string().uuid().parse(payload?.id));
+    case 'capture.related':
+      return store.relatedCaptures(z.string().uuid().parse(payload?.id));
     case 'export.list':
       return store.exportPage(payload ?? {});
     case 'capture.create': {
