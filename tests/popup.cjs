@@ -105,8 +105,26 @@ test('retry delivers a waiting receipt before it can be edited', async (t) => {
   assert((await row.textContent()).includes(source.title));
   assert(await row.isDisabled());
   await page.locator('#retry').click();
-  assert.deepEqual(await calls(page, 'retry'), [{ type: 'retry' }]);
+  const [{ capture }] = await calls(page, 'save');
+  assert.deepEqual(await calls(page, 'retry'), [{ type: 'retry', captureId: capture.id }]);
   assert(await row.isEnabled());
+});
+
+test('partial retries track this capture separately from the rest of the queue', async (t) => {
+  const page = await popup(t, {
+    save: [{ receipt: { ...receipt, state: 'queued' } }],
+    retry: [
+      { waiting: 2, capturePending: true },
+      { waiting: 1, capturePending: false, error: 'Saved in this browser.' },
+    ],
+  });
+  await page.locator('#save').click();
+  await page.locator('#retry').click();
+  assert.equal(await page.locator('#save').getAttribute('data-state'), 'queued');
+  await page.locator('#retry').click();
+  assert.equal(await page.locator('#save').getAttribute('data-state'), 'saved');
+  assert.match(await page.locator('#status').textContent(), /1 other capture/);
+  assert.equal((await calls(page, 'save')).length, 1);
 });
 
 test('editing a receipt sends only its key, revision and annotations', async (t) => {
@@ -263,7 +281,10 @@ test('the popup fits its viewport, loads local artwork and fonts, and respects O
   assert.equal(await background(), 'rgb(255, 252, 245)');
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   assert.equal(await background(), 'rgb(25, 28, 41)');
+  const passageHeight = () => page.locator('#excerpt').evaluate((el) => el.offsetHeight);
+  const originalHeight = await passageHeight();
   await page.locator('#extras summary').click();
+  assert((await passageHeight()) < originalHeight);
   await page.locator('#save').hover();
   assert.equal(
     await page.evaluate(() => document.getAnimations().some((a) => a.playState === 'running')),
@@ -277,6 +298,11 @@ test('the popup fits its viewport, loads local artwork and fonts, and respects O
   assert(await mainFits(), 'All note fields and Save should be visible together');
   await page.locator('#note').fill('Keep this draft.');
   await page.locator('#sites summary').click();
+  assert.equal(
+    await passageHeight(),
+    originalHeight,
+    'Only the note editor should shrink the passage',
+  );
   assert(await mainFits(), 'Site permissions should fit with the capture form');
   await page.locator('#extras summary').click();
   assert.equal(await page.locator('#note').inputValue(), 'Keep this draft.');

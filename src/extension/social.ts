@@ -50,6 +50,19 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
   sheet.replaceSync(`${tokens.replaceAll(':root', '.melie')}
     .melie { --bookmark: url("${icon}"); }
     ${style}`);
+  const postHost = 'span[data-clivo-post], span[data-melie-post]';
+  function retireStaleButton(host: HTMLSpanElement) {
+    const shadow = host.shadowRoot;
+    if (!shadow || shadow.adoptedStyleSheets.includes(sheet) || !shadow.querySelector('button'))
+      return;
+    // Older observers recreate a disconnected host. Keep it connected but inert.
+    shadow.replaceChildren();
+    host.style.display = 'none';
+    delete host.dataset.clivoPost;
+    delete host.dataset.meliePost;
+  }
+  for (const host of document.querySelectorAll<HTMLSpanElement>(postHost)) retireStaleButton(host);
+
   function attach(host: HTMLElement) {
     const shadow = host.attachShadow({ mode: 'open' });
     shadow.adoptedStyleSheets = [sheet];
@@ -266,6 +279,7 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
   }
   function scan() {
     if (stopped) return;
+    if (!chrome.runtime?.id) return stop();
     for (const [root, c] of controls)
       if (!root.isConnected) {
         c.host.remove();
@@ -287,6 +301,12 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
     timer = setTimeout(scan, 180);
   };
   const observer = new MutationObserver((records) => {
+    if (!chrome.runtime?.id) return stop();
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (node instanceof HTMLSpanElement && node.matches(postHost)) retireStaleButton(node);
+      }
+    }
     if (records.every((r) => (r.target as Element).closest?.('[data-melie-post]'))) return;
     schedule();
   });
@@ -299,17 +319,18 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
   });
   const interval = setInterval(scan, 15000);
   addEventListener('scroll', schedule, { passive: true });
+  function stop() {
+    stopped = true;
+    observer.disconnect();
+    clearInterval(interval);
+    clearTimeout(timer);
+    removeEventListener('scroll', schedule);
+    for (const c of controls.values()) c.host.remove();
+    controls.clear();
+    global.__melieSocial = false;
+  }
   chrome.runtime.onMessage.addListener((message) => {
-    if (message.type === 'melie.disable') {
-      stopped = true;
-      observer.disconnect();
-      clearInterval(interval);
-      clearTimeout(timer);
-      removeEventListener('scroll', schedule);
-      for (const c of controls.values()) c.host.remove();
-      controls.clear();
-      global.__melieSocial = false;
-    }
+    if (message.type === 'melie.disable') stop();
   });
   scan();
 })();

@@ -67,7 +67,7 @@ function database(): Promise<IDBDatabase> {
 }
 async function record<T = unknown>(
   store: string,
-  action: 'list' | 'get' | 'put' | 'delete',
+  action: 'list' | 'keys' | 'get' | 'put' | 'delete',
   item: string | Receipt = '',
 ): Promise<T> {
   const db = await database();
@@ -75,17 +75,15 @@ async function record<T = unknown>(
     return await new Promise<T>((resolve, reject) => {
       const tx = db.transaction(
         store,
-        action === 'list' || action === 'get' ? 'readonly' : 'readwrite',
+        action === 'put' || action === 'delete' ? 'readwrite' : 'readonly',
       );
       const s = tx.objectStore(store);
-      const r =
-        action === 'list'
-          ? s.getAll()
-          : action === 'get'
-            ? s.get(item as string)
-            : action === 'put'
-              ? s.put(item)
-              : s.delete(item as string);
+      let r: IDBRequest;
+      if (action === 'list') r = s.getAll();
+      else if (action === 'keys') r = s.getAllKeys();
+      else if (action === 'get') r = s.get(item as string);
+      else if (action === 'put') r = s.put(item);
+      else r = s.delete(item as string);
       let result: T;
       r.onsuccess = () => {
         result = r.result;
@@ -129,7 +127,7 @@ const native = (operation: string, payload?: unknown, wake = false, receiptToken
     wake,
     receiptToken,
   });
-async function flush(wake = false) {
+async function flush(wake = false, captureId?: string) {
   let error = '';
   for (const item of await record<OutboxItem[]>('captures', 'list')) {
     const { _key, _receiptToken, ...payload } = item;
@@ -156,14 +154,19 @@ async function flush(wake = false) {
       break;
     }
   }
-  const waiting = (await record<OutboxItem[]>('captures', 'list')).length;
+  const pendingIds = await record<string[]>('captures', 'keys');
+  const waiting = pendingIds.length;
   await chrome.action.setBadgeText({ text: waiting ? String(waiting) : '' });
   await chrome.action.setBadgeBackgroundColor({ color: '#294ee8' });
   const saved = (await record<Receipt[]>('receipts', 'list'))
     .filter((r) => r.state !== 'queued')
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   for (const receipt of saved.slice(100)) await record('receipts', 'delete', receipt.key);
-  return { waiting, error };
+  return {
+    waiting,
+    error,
+    capturePending: captureId === undefined ? undefined : pendingIds.includes(captureId),
+  };
 }
 async function save(input: unknown) {
   const capture = captureSchema.parse(input);
@@ -335,7 +338,7 @@ async function handle(m: Record<string, unknown>, sender: chrome.runtime.Message
     return { state: receipt.state };
   }
   if (m.type === 'save') return save(m.capture);
-  if (m.type === 'retry') return flush(true);
+  if (m.type === 'retry') return flush(true, z.string().uuid().optional().parse(m.captureId));
   if (m.type === 'collections') return native('collections');
   if (m.type === 'recent')
     return {

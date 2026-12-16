@@ -276,11 +276,16 @@ $('capture').addEventListener('submit', async (e) => {
 $('retry').addEventListener('click', async () => {
   $('retry').disabled = true;
   try {
-    const r = await send({ type: 'retry' });
-    if (r.waiting) {
+    const queued = $('save').dataset.state === 'queued';
+    const r = await send(queued ? { type: 'retry', captureId } : { type: 'retry' });
+    const delivered = queued && (!r.waiting || r.capturePending === false);
+    if (delivered) saveState('saved');
+    if (delivered && r.waiting) {
+      const remaining = r.waiting === 1 ? '1 other capture is' : `${r.waiting} other captures are`;
+      status(`${remaining} still waiting for your Mac.`, 'waiting');
+    } else if (r.waiting) {
       status(r.error || `${r.waiting} still waiting for your Mac.`, 'waiting');
     } else {
-      if ($('save').dataset.state === 'queued') saveState('saved');
       status('All waiting captures saved on your Mac.', 'success');
     }
     if (!$('recent').hidden && !editing) await recentList();

@@ -15,16 +15,21 @@ const layout = (body) =>
   `<!doctype html><meta charset="utf-8"><title>Melie integration fixture</title><style>body{font:16px -apple-system;background:#171719;color:#eee;max-width:650px;margin:40px auto}article,shreddit-post,.thing{display:block;border:1px solid #554b65;border-radius:15px;padding:24px;margin-bottom:20px}a{color:#bda6ff}button{padding:8px}div[dir=auto]{white-space:pre-wrap;margin:18px 0}[role=group]{display:flex;gap:20px}h1{font-size:18px}footer{font-size:12px;color:#999}</style><h1>Melie integration fixture · local synthetic posts</h1>${body}<footer>Automated test data. No post was published.</footer>`;
 const modern = (id, text, extra = '') =>
   `<article><a href="/builder">@builder</a><span><a data-base-ui-tooltip-trigger href="/builder/status/${id}">Oct 23</a></span><div dir="auto" class="whitespace-pre-wrap">${text}</div>${extra}<div class="flex justify-between"><div><a aria-label="Reply" href="/compose/post">Reply</a></div><div><button aria-label="Share">Share</button></div></div></article>`;
+// A tab can outlive the content script that installed these shadow hosts.
+const staleButton = (brand, key) =>
+  `<span data-${brand}-post="${key}"><template shadowrootmode="open"><button type="button">Old button</button></template></span>`;
 const xHTML = layout(
   modern(
     '9001',
     'Exact modern X post text. Keep this source.',
-    '<a href="/quoted/status/9999"><div dir="auto" class="whitespace-pre-wrap">Quoted post must stay separate.</div></a>',
+    '<a href="/quoted/status/9999"><div dir="auto" class="whitespace-pre-wrap">Quoted post must stay separate.</div></a>' +
+      staleButton('clivo', 'tweet:9001'),
   ) +
     '<article data-testid="tweet"><a href="/legacy/status/9002"><time datetime="2026-10-23T09:00:00.000Z">Oct 23</time></a><div data-testid="tweetText">Exact legacy tweet text.</div><div role="group"><button>Reply</button><button>Share</button></div></article>',
 );
 const redditHTML = layout(
-  '<shreddit-post post-title="A useful Reddit discussion" permalink="/r/programming/comments/abc123/a_useful_discussion/" author="developer" subreddit-prefixed-name="r/programming" created-timestamp="2026-10-23T09:30:00.000Z"><h2 slot="title">A useful Reddit discussion</h2><div slot="text-body">The exact Reddit post body, without comments.</div><shreddit-comment><div class="usertext-body">Comment text</div></shreddit-comment><div slot="text-body" hidden>Hidden text</div></shreddit-post>',
+  '<shreddit-post post-title="A useful Reddit discussion" permalink="/r/programming/comments/abc123/a_useful_discussion/" author="developer" subreddit-prefixed-name="r/programming" created-timestamp="2026-10-23T09:30:00.000Z"><h2 slot="title">A useful Reddit discussion</h2><div slot="text-body">The exact Reddit post body, without comments.</div><shreddit-comment><div class="usertext-body">Comment text</div></shreddit-comment><div slot="text-body" hidden>Hidden text</div></shreddit-post>' +
+    staleButton('melie', 'reddit:abc123'),
 );
 async function launch() {
   desktop = await _electron.launch({
@@ -125,6 +130,19 @@ async function checkPageBoundary(popup, page, key) {
   await x.goto('https://x.com/builder/status/9001');
   const modernButton = x.locator('[data-melie-post="tweet:9001"]').getByRole('button');
   await modernButton.waitFor();
+  await popup.evaluate(() => chrome.runtime.sendMessage({ type: 'sites.sync' }));
+  assert.equal(await x.locator('[data-clivo-post]').count(), 0);
+  assert.equal(await modernButton.count(), 1);
+  // An old observer may still add controls to the live feed after reinjection.
+  await x.evaluate(() => {
+    const host = document.createElement('span');
+    host.dataset.clivoPost = 'tweet:9002';
+    const button = document.createElement('button');
+    button.textContent = 'Old button';
+    host.attachShadow({ mode: 'open' }).append(button);
+    document.querySelector('[role="group"]').append(host);
+  });
+  assert.equal(await x.getByRole('button', { name: 'Old button' }).count(), 0);
   assert.equal(await modernButton.textContent(), 'Save to Melie');
   const light = await modernButton.evaluate((button) => ({
     background: getComputedStyle(button).backgroundColor,
@@ -281,6 +299,8 @@ async function checkPageBoundary(popup, page, key) {
   reddit.on('pageerror', (e) => errors.push(e.message));
   await reddit.goto('https://www.reddit.com/r/programming/comments/abc123/a_useful_discussion/');
   await reddit.getByRole('button', { name: 'Save to Melie' }).click();
+  assert.equal(await reddit.locator('[data-melie-post="reddit:abc123"]').count(), 1);
+  results.push('Reinjection replaces stale post controls on X and Reddit without duplicates');
   await reddit.getByRole('button', { name: 'Edit Melie capture' }).waitFor();
   await checkPageBoundary(popup, reddit, 'reddit:abc123');
   const posts = await list(appPage, 'reddit');

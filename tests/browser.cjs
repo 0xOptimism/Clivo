@@ -102,14 +102,38 @@ async function launch() {
   await popup.getByRole('button', { name: 'Save capture', exact: true }).click();
   await popup.locator('#save[data-state="queued"]').waitFor();
   assert.match(await popup.locator('#save').textContent(), /Saved in browser/);
+  // Keep the periodic retry from racing the two manual attempts.
+  await worker.evaluate(() => chrome.alarms.clear('clivo-retry'));
+  // IndexedDB delivers by key. Put a second item after the popup's random UUID.
+  const secondId = 'ffffffff-ffff-7fff-bfff-ffffffffffff';
+  const second = await popup.evaluate(
+    (capture) => chrome.runtime.sendMessage({ type: 'save', capture }),
+    { ...draft, title: 'Second queued capture', id: secondId, note: '', collectionId: null },
+  );
+  assert.equal(second.waiting, 2);
+  await worker.evaluate((id) => {
+    const send = chrome.runtime.sendNativeMessage.bind(chrome.runtime);
+    chrome.runtime.sendNativeMessage = async (host, message) => {
+      if (message.operation === 'capture' && message.payload.id === id) {
+        chrome.runtime.sendNativeMessage = send;
+        return { ok: false, error: 'Second delivery interrupted.' };
+      }
+      return send(host, message);
+    };
+  }, secondId);
   appPage = await launch();
-  await popup.getByRole('button', { name: 'Retry waiting captures', exact: true }).click();
+  const retry = popup.getByRole('button', { name: 'Retry waiting captures', exact: true });
+  await retry.click();
+  await popup.locator('#save[data-state="saved"]').waitFor();
+  assert.match(await popup.locator('#status').textContent(), /1 other capture/);
+  await retry.click();
   await popup.waitForFunction(
     () =>
       document.querySelector('#status').textContent === 'All waiting captures saved on your Mac.',
   );
   await appPage.getByRole('button', { name: /Melie browser queued while app is quit/ }).waitFor();
-  assert.equal(await appPage.locator('.capture-row').count(), 2);
+  await appPage.getByRole('button', { name: /Second queued capture/ }).waitFor();
+  assert.equal(await appPage.locator('.capture-row').count(), 3);
   const receiptFields = await popup.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
       const open = indexedDB.open('clivo-outbox');
@@ -126,7 +150,7 @@ async function launch() {
       db.close();
     }
   });
-  assert.equal(receiptFields.length, 2);
+  assert.equal(receiptFields.length, 3);
   for (const fields of receiptFields)
     assert.deepEqual(fields, ['createdAt', 'key', 'kind', 'receiptId', 'state', 'title', 'token']);
   const report = {
@@ -141,7 +165,7 @@ async function launch() {
       'Native messaging committed a capture to Electron SQLite',
       'Editing the note from Recent captures preserved the original passage and URL',
       'Quitting Melie retained the next capture in extension IndexedDB',
-      'Reopening Melie and retrying delivered the queued capture without loss',
+      'A partial retry marked the delivered capture as saved and kept the next item queued',
     ],
     personalBrowserProfileModified: false,
     isolatedNativeRegistration: true,

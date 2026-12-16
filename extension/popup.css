@@ -212,7 +212,7 @@ textarea::placeholder {
   padding: 11px 14px 8px;
   min-height: 72px;
 }
-body:has(details[open]) #excerpt {
+#capture:has(#extras[open]) #excerpt {
   height: 75px;
 }
 #capture:has(#extras[open]) > label {
@@ -433,7 +433,7 @@ footer {
   gap: 9px;
 }
 #sites p {
-  margin: 6px 0 10px;
+  margin: 2px 0 7px;
 }
 .site-buttons {
   gap: 8px;
