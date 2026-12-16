@@ -198,6 +198,14 @@ function publicReceipt(r: Receipt) {
     createdAt: r.createdAt,
   };
 }
+function isPopup(sender: chrome.runtime.MessageSender) {
+  if (!sender.url || (sender.frameId !== undefined && sender.frameId !== 0)) return false;
+  const url = URL.parse(sender.url);
+  if (!url) return false;
+  // Only the fragment may vary on the extension's popup document.
+  url.hash = '';
+  return url.href === chrome.runtime.getURL('popup.html');
+}
 async function authorizedSite(sender: chrome.runtime.MessageSender) {
   const origin = sender.url && URL.parse(sender.url)?.origin;
   const pattern = `${origin}/*`;
@@ -217,7 +225,7 @@ async function authorizedSite(sender: chrome.runtime.MessageSender) {
 }
 function scopedKey(kind: keyof typeof sites, key: unknown) {
   const pattern = kind === 'tweet' ? /^tweet:[0-9]+$/ : /^reddit:[a-z0-9]+$/;
-  if (typeof key !== 'string' || !pattern.test(key))
+  if (typeof key !== 'string' || key.length > 80 || !pattern.test(key))
     throw new Error('The post does not belong to this site.');
   return key;
 }
@@ -249,7 +257,14 @@ async function editContext(key: string) {
   const current = await native('context', { receiptId: r.receiptId, token: r.token }, true);
   if (!current?.ok) throw new Error(current?.error || 'Clivo could not load the latest note.');
   const collections = await native('collections');
-  return { ...current.data, collections: collections.ok ? collections.data : [] };
+  const { note, revision, collectionId } = current.data;
+  return {
+    title: r.title,
+    note,
+    revision,
+    collectionId,
+    collections: collections.ok ? collections.data : [],
+  };
 }
 async function syncSitesImpl(inject = false) {
   for (const [kind, matches] of Object.entries(sites)) {
@@ -284,36 +299,39 @@ async function syncSitesImpl(inject = false) {
     }
   }
 }
+async function openEditorPopup(tab: chrome.tabs.Tab, key: string) {
+  const tabId = tab.id;
+  if (tabId === undefined || !tab.active) throw new Error('Open the extension to edit this post.');
+  // Only the public post key crosses this handoff. The popup resolves its own receipt.
+  await chrome.action.setPopup({ tabId, popup: 'popup.html#edit=' + encodeURIComponent(key) });
+  try {
+    // openPopup targets the window's active tab, which can change while this request waits.
+    const current = await chrome.tabs.get(tabId);
+    if (!current.active || current.windowId !== tab.windowId)
+      throw new Error('Return to the original tab to edit this post.');
+    await chrome.action.openPopup({ windowId: tab.windowId });
+    return { opened: true };
+  } finally {
+    await chrome.action.setPopup({ tabId, popup: 'popup.html' });
+  }
+}
 async function handle(m: Record<string, unknown>, sender: chrome.runtime.MessageSender) {
   if (sender.id !== chrome.runtime.id) throw new Error('Not authorized.');
-  if (sender.tab && !sender.url?.startsWith(chrome.runtime.getURL(''))) {
+  if (!isPopup(sender)) {
     const site = await authorizedSite(sender);
-    if (m.type === 'social.save') {
-      const capture = captureSchema.parse({
-        ...z.record(z.string(), z.unknown()).parse(m.capture),
-        id: crypto.randomUUID(),
-        note: '',
-        collectionId: null,
-      });
-      if (!capture.source) throw new Error('A post identity is required.');
-      const key = socialIdentity(capture.url, capture.source).key;
-      scopedKey(site, key);
-      return save(capture);
-    }
-    if (m.type === 'social.lookup') {
-      const keys = z.array(z.string().max(80)).max(200).parse(m.keys);
-      const requested = new Set(keys.map((key) => scopedKey(site, key)));
-      const receipts = (await record<Receipt[]>('receipts', 'list'))
-        .filter((r) => requested.has(r.key))
-        .map(({ key, state }) => ({ key, state }));
-      return { receipts };
-    }
-    const key = scopedKey(site, m.key);
-    if (m.type === 'social.editor') return editContext(key);
-    if (m.type === 'social.annotate') return annotate(key, m.note, m.collectionId, m.revision);
-    throw new Error('This operation is not available to this page.');
+    if (m.type === 'social.openPopup' && sender.tab)
+      return openEditorPopup(sender.tab, scopedKey(site, m.key));
+    if (m.type !== 'social.save') throw new Error('This operation is not available to this page.');
+    const capture = captureSchema.parse({
+      ...z.record(z.string(), z.unknown()).parse(m.capture),
+      id: crypto.randomUUID(),
+      note: '',
+      collectionId: null,
+    });
+    if (capture.source?.kind !== site) throw new Error('The post does not belong to this site.');
+    const { receipt } = await save(capture);
+    return { state: receipt.state };
   }
-  if (!sender.url?.startsWith(chrome.runtime.getURL(''))) throw new Error('Not authorized.');
   if (m.type === 'save') return save(m.capture);
   if (m.type === 'retry') return flush(true);
   if (m.type === 'collections') return native('collections');
@@ -335,6 +353,7 @@ async function handle(m: Record<string, unknown>, sender: chrome.runtime.Message
   throw new Error('Unknown extension operation.');
 }
 chrome.runtime.onMessage.addListener((m, sender, respond) => {
+  // Keep the tab's setPopup/openPopup/restore sequence together across edit clicks.
   serial(() => handle(m, sender)).then(respond, (error: unknown) =>
     respond({
       failed: true,

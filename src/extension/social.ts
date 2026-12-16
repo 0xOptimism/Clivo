@@ -19,7 +19,6 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
     ? 'article'
     : 'shreddit-post,.thing.link[data-fullname],div[data-testid="post-container"]';
   const controls = new Map<Element, Control>();
-  const known = new Map<string, string>();
   let stopped = false,
     timer: ReturnType<typeof setTimeout> | undefined;
   function owned<T extends Element>(root: Element, query: string): T[] {
@@ -157,94 +156,45 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
     if (r?.failed) throw new Error(r.error);
     return r;
   }
-  function appearance(c: Control, state: string) {
-    c.state = state;
-    c.button.disabled = state === 'saving' || state === 'existing';
-    if (state === 'existing') {
-      c.button.textContent = '✓ Already in Clivo';
-      c.button.setAttribute('aria-label', 'Already in Clivo');
-      c.button.title = 'Open the desktop library to edit this capture.';
-      return;
-    }
-    c.button.className = state === 'saved' ? 'success' : state === 'queued' ? 'waiting' : '';
-    c.button.textContent =
-      state === 'saved'
-        ? '✓ Saved · Edit'
-        : state === 'queued'
-          ? '… Waiting · Retry'
-          : state === 'saving'
-            ? 'Saving…'
-            : '+ Clivo';
-    c.button.setAttribute(
-      'aria-label',
-      state === 'saved'
-        ? 'Edit Clivo capture'
-        : state === 'queued'
-          ? 'Retry Clivo capture'
-          : 'Save to Clivo',
-    );
+  function label(button: HTMLButtonElement, text: string, title = '', accessibleName = text) {
+    button.textContent = text;
+    button.title = title;
+    button.setAttribute('aria-label', accessibleName);
   }
-  async function editor(post: Post, control: Control) {
-    const host = document.createElement('span');
-    host.dataset.clivoEditor = 'true';
-    document.documentElement.append(host);
-    const shadow = host.attachShadow({ mode: 'open' });
-    shadow.innerHTML = `<style>${style}</style><dialog><h2>Edit capture</h2><p class="hint"></p><form><label>Your note<textarea maxlength="5000" rows="4"></textarea></label><label>Collection<select aria-label="Collection"><option value="">Inbox</option></select></label><p class="status" role="status">Loading…</p><div class="actions"><button type="button">Cancel</button><button type="submit" class="primary" disabled>Save note</button></div></form></dialog>`;
-    const dialog = shadow.querySelector('dialog')!;
-    const status = shadow.querySelector<HTMLElement>('.status')!;
-    const note = shadow.querySelector('textarea')!;
-    const collection = shadow.querySelector('select')!;
-    const save = shadow.querySelector<HTMLButtonElement>('[type="submit"]')!;
-    shadow.querySelector('.hint')!.textContent = post.title;
-    note.disabled = true;
-    collection.disabled = true;
-    const close = () => {
-      dialog.close();
-      host.remove();
-      control.button.focus();
-    };
-    shadow.querySelector('[type="button"]')!.addEventListener('click', close);
-    dialog.addEventListener('cancel', (event) => {
-      event.preventDefault();
-      close();
-    });
-    dialog.showModal();
-    let revision: number;
-    try {
-      const result = await send({ type: 'social.editor', key: post.key });
-      revision = result.revision;
-      note.value = result.note;
-      for (const col of result.collections) {
-        const option = new Option(col.name, col.id);
-        collection.add(option);
-      }
-      collection.value = result.collectionId || '';
-      status.textContent = 'Your original post text stays unchanged.';
-      save.disabled = false;
-      note.disabled = false;
-      collection.disabled = false;
-      note.focus();
-    } catch (error) {
-      status.textContent = (error as Error).message;
+  function appearance(c: Control, state: string, error = '') {
+    c.state = state;
+    const { button } = c;
+    button.disabled = state === 'saving' || state === 'existing';
+    button.className = state === 'saved' ? 'success' : state === 'queued' ? 'waiting' : '';
+    switch (state) {
+      case 'existing':
+        return label(
+          button,
+          '✓ Already in Clivo',
+          'Open the desktop library to edit this capture.',
+          'Already in Clivo',
+        );
+      case 'saved':
+        return label(
+          button,
+          '✓ Saved · Edit',
+          'Edit your note and collection in the Clivo extension popup.',
+          'Edit Clivo capture',
+        );
+      case 'queued':
+        return label(
+          button,
+          '… Waiting · Retry',
+          'Saved in this browser. Waiting for Clivo.',
+          'Retry Clivo capture',
+        );
+      case 'saving':
+        return label(button, 'Saving…');
+      case 'error':
+        return label(button, 'Retry Clivo', error);
+      default:
+        return label(button, '+ Clivo', '', 'Save to Clivo');
     }
-    shadow.querySelector('form')!.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      if (!event.isTrusted || save.disabled) return;
-      save.disabled = true;
-      try {
-        await send({
-          type: 'social.annotate',
-          key: post.key,
-          note: note.value,
-          collectionId: collection.value || null,
-          revision,
-        });
-        close();
-      } catch (error) {
-        status.textContent = (error as Error).message;
-        save.disabled = false;
-      }
-    });
   }
   function add(root: Element, post: Post) {
     const old = controls.get(root);
@@ -262,7 +212,7 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
     const button = shadow.querySelector('button')!;
     const control = { key: post.key, host, button, state: 'new' };
     controls.set(root, control);
-    appearance(control, known.get(post.key) || 'new');
+    appearance(control, 'new');
     if (isX) {
       const share = owned(root, '[aria-label="Share"]')[0];
       const actions = owned(root, '[role="group"]').at(-1) || share?.parentElement?.parentElement;
@@ -275,16 +225,25 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
       const current = extract(root);
       if (!current || current.key !== control.key) return;
       if (control.state === 'saved') {
-        await editor(current, control);
+        try {
+          await send({ type: 'social.openPopup', key: current.key });
+          appearance(control, 'saved');
+        } catch {
+          // Keep the saved state so another click retries opening the editor.
+          label(
+            button,
+            'Open Clivo → Recent captures',
+            'Choose this post in the extension popup to edit your note.',
+          );
+        }
         return;
       }
       if (current.partial) {
-        button.textContent = 'Expand the post first';
-        button.title = 'Show the full text in the page, then save it.';
+        label(button, 'Expand the post first', 'Show the full text in the page, then save it.');
         return;
       }
       if (current.excerpt.length > 20000) {
-        button.textContent = 'Post exceeds 20,000 characters';
+        label(button, 'Post exceeds 20,000 characters');
         return;
       }
       appearance(control, 'saving');
@@ -298,28 +257,19 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
             source: current.source,
           },
         });
-        known.set(current.key, result.receipt.state);
-        appearance(control, result.receipt.state);
-        if (result.receipt.state === 'existing') return;
-        button.title =
-          result.receipt.state === 'queued'
-            ? result.error || 'Saved in this browser. Waiting for Clivo.'
-            : 'Saved on your Mac. Click to add a note or choose a collection.';
+        appearance(control, result.state);
       } catch (error) {
-        appearance(control, 'error');
-        button.textContent = 'Retry Clivo';
-        button.title = (error as Error).message;
+        appearance(control, 'error', (error as Error).message);
       }
     });
   }
-  async function scan() {
+  function scan() {
     if (stopped) return;
     for (const [root, c] of controls)
       if (!root.isConnected) {
         c.host.remove();
         controls.delete(root);
       }
-    const keys: string[] = [];
     const nearby = [...document.querySelectorAll(selector)]
       .filter((root) => {
         const r = root.getBoundingClientRect();
@@ -328,31 +278,15 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
       .slice(0, 200);
     for (const root of nearby) {
       const post = extract(root);
-      if (post) {
-        add(root, post);
-        keys.push(post.key);
-      }
-    }
-    if (keys.length) {
-      try {
-        const result = await send({ type: 'social.lookup', keys: [...new Set(keys)] });
-        for (const receipt of result.receipts) {
-          known.set(receipt.key, receipt.state);
-          for (const c of controls.values())
-            if (c.key === receipt.key && c.state !== 'saving') appearance(c, receipt.state);
-        }
-      } catch {}
+      if (post) add(root, post);
     }
   }
   const schedule = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => void scan(), 180);
+    timer = setTimeout(scan, 180);
   };
   const observer = new MutationObserver((records) => {
-    if (
-      records.every((r) => (r.target as Element).closest?.('[data-clivo-post],[data-clivo-editor]'))
-    )
-      return;
+    if (records.every((r) => (r.target as Element).closest?.('[data-clivo-post]'))) return;
     schedule();
   });
   observer.observe(document.documentElement, {
@@ -362,7 +296,7 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
     attributes: true,
     attributeFilter: ['href', 'permalink', 'post-title', 'author', 'created-timestamp'],
   });
-  const interval = setInterval(() => void scan(), 15000);
+  const interval = setInterval(scan, 15000);
   addEventListener('scroll', schedule, { passive: true });
   chrome.runtime.onMessage.addListener((message) => {
     if (message.type === 'clivo.disable') {
@@ -372,10 +306,9 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
       clearTimeout(timer);
       removeEventListener('scroll', schedule);
       for (const c of controls.values()) c.host.remove();
-      for (const editor of document.querySelectorAll('[data-clivo-editor]')) editor.remove();
       controls.clear();
       global.__clivoSocial = false;
     }
   });
-  void scan();
+  scan();
 })();

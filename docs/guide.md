@@ -28,7 +28,9 @@ Choose **Enable X buttons** or **Enable Reddit buttons** in the popup. Each opti
 
 Expand the post first, then click **+ Clivo**. Clivo saves visible text, the permalink, the post ID, and available author and publication details. Media, quoted posts, and comment threads are outside the capture. If a site layout changes, select the passage manually.
 
-Choose **✓ Saved · Edit** to add a note or collection. A repeated save of the same post keeps the first excerpt. If the post was saved in a different browser, edit it in the desktop library.
+Choose **✓ Saved · Edit** to open that post in the extension popup. Add your note or choose a collection there. You can also open Clivo from the toolbar and choose **Recent captures**. Notes and collection names stay out of the web page.
+
+After a page reload, buttons start at **+ Clivo** so the page cannot see your previous saves. Saving the same post again keeps the first excerpt and your note. If you saved it in another browser, edit it in the desktop library.
 
 ## Notion
 
