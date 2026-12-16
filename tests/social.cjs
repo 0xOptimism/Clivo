@@ -146,6 +146,38 @@ async function checkPageBoundary(popup, page, key) {
   });
   assert.deepEqual(editorFields, ['collectionId', 'collections', 'note', 'revision', 'title']);
   await popup.evaluate(() => chrome.storage.session.set({ draft: { title: 'Pending selection' } }));
+  // Switch tabs after the click, while the worker is preparing the tab-specific popup.
+  const worker = browser
+    .serviceWorkers()
+    .find((w) => w.url().startsWith(`chrome-extension://${id}/`));
+  const otherTabId = await popup.evaluate(async () => (await chrome.tabs.getCurrent()).id);
+  await worker.evaluate((otherTabId) => {
+    const setPopup = chrome.action.setPopup.bind(chrome.action);
+    chrome.action.setPopup = async (options) => {
+      chrome.action.setPopup = setPopup;
+      await setPopup(options);
+      await chrome.tabs.update(otherTabId, { active: true });
+    };
+  }, otherTabId);
+  await x.bringToFront();
+  await modernButton.click();
+  await x.getByRole('button', { name: 'Open Clivo → Recent captures' }).waitFor({ timeout: 5000 });
+  const interrupted = await popup.evaluate(async (url) => {
+    const [tab] = await chrome.tabs.query({ url });
+    const { draft } = await chrome.storage.session.get('draft');
+    return {
+      active: tab.active,
+      views: chrome.extension.getViews({ type: 'popup' }).length,
+      url: await chrome.action.getPopup({ tabId: tab.id }),
+      draft,
+    };
+  }, x.url());
+  assert.deepEqual(interrupted, {
+    active: false,
+    views: 0,
+    url: popup.url(),
+    draft: { title: 'Pending selection' },
+  });
   await x.bringToFront();
   await modernButton.click();
   // Brave's toolbar popup is a separate extension view, outside the site's document.
@@ -158,6 +190,14 @@ async function checkPageBoundary(popup, page, key) {
     { timeout: 8000 },
   );
   assert.equal(await x.locator('[data-clivo-editor], textarea, select').count(), 0);
+  await x
+    .locator('[data-clivo-post="tweet:9001"]')
+    .getByRole('button', { name: 'Edit Clivo capture' })
+    .waitFor();
+  assert.equal(await modernButton.textContent(), '✓ Saved · Edit');
+  results.push(
+    'A tab switch cancels editing without consuming the draft and retry restores the button',
+  );
   const title = await popup.evaluate((collectionId) => {
     const [view] = chrome.extension.getViews({ type: 'popup' });
     const doc = view.document;

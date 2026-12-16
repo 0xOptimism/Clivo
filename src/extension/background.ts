@@ -305,6 +305,10 @@ async function openEditorPopup(tab: chrome.tabs.Tab, key: string) {
   // Only the public post key crosses this handoff. The popup resolves its own receipt.
   await chrome.action.setPopup({ tabId, popup: 'popup.html#edit=' + encodeURIComponent(key) });
   try {
+    // openPopup targets the window's active tab, which can change while this request waits.
+    const current = await chrome.tabs.get(tabId);
+    if (!current.active || current.windowId !== tab.windowId)
+      throw new Error('Return to the original tab to edit this post.');
     await chrome.action.openPopup({ windowId: tab.windowId });
     return { opened: true };
   } finally {

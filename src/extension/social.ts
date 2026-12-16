@@ -227,6 +227,7 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
       if (control.state === 'saved') {
         try {
           await send({ type: 'social.openPopup', key: current.key });
+          appearance(control, 'saved');
         } catch {
           // Keep the saved state so another click retries opening the editor.
           label(
