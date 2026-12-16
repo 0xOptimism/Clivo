@@ -52,7 +52,7 @@ export function Connections({ data, act }: { data: AppState; act: Action }) {
             <h2>Brave & Chrome</h2>
             <p>Save a passage without leaving your browser.</p>
           </div>
-          <span className={'badge ' + (data.bridgeInstalled ? 'connected' : '')}>
+          <span className={data.bridgeInstalled ? 'badge connected' : 'badge'}>
             {data.bridgeInstalled ? 'Bridge installed' : 'Setup needed'}
           </span>
         </div>
@@ -85,7 +85,7 @@ export function Connections({ data, act }: { data: AppState; act: Action }) {
         <div className="panel-footer">
           <button
             type="button"
-            className="secondary"
+            className={data.bridgeInstalled ? 'secondary' : 'primary'}
             onClick={() =>
               void act(
                 'bridge.install',
@@ -101,12 +101,14 @@ export function Connections({ data, act }: { data: AppState; act: Action }) {
       </section>
       <section className="panel">
         <div className="panel-title">
-          <span className="integration-icon notion-symbol big">N</span>
+          <span className="integration-icon" aria-hidden="true">
+            <span className="notion-symbol">N</span>
+          </span>
           <div>
             <h2>Notion</h2>
             <p>Send the captures you choose to a database.</p>
           </div>
-          <span className={'badge ' + (data.hasToken ? 'connected' : '')}>
+          <span className={data.hasToken ? 'badge connected' : 'badge'}>
             {data.hasToken ? 'Connected' : 'Not connected'}
           </span>
         </div>

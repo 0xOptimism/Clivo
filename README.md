@@ -1,4 +1,4 @@
-<img src="assets/clivo.png" width="72" height="72" alt="">
+<img src="assets/melie/icon.png" width="72" height="72" alt="">
 
 # Clivo
 
@@ -8,7 +8,9 @@ Clivo is a local library for web passages on macOS. Select a paragraph in Brave 
 
 The original excerpt stays intact as you edit your notes. Your library works offline and needs no account.
 
-![Clivo showing a saved passage about field notebooks, its source, and a separate personal note](docs/library.png)
+The desktop interface uses the **Melie** name. The app still appears as **Clivo** in Finder, the menu bar, and the browser extension. Your existing library opens in the same location.
+
+![Melie showing a saved passage about a garden at dusk, its source, and a separate personal note](docs/library.png)
 
 **0.2.0 · Alpha for Apple Silicon Macs** · [User guide](docs/guide.md) · [Roadmap](https://github.com/users/0xOptimism/projects/2/views/1) · [Contributing](CONTRIBUTING.md) · [Report a bug](https://github.com/0xOptimism/Clivo/issues/new?template=bug.yml)
 

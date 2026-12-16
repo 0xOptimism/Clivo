@@ -1,14 +1,16 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { LoaderCircle, Plus, X } from 'lucide-react';
+import { AlertCircle, LoaderCircle, Plus, X } from 'lucide-react';
 import type { AppState, CaptureInput } from '../shared';
 export function Modal({
   title,
   subtitle,
+  error,
   children,
   onClose,
 }: {
   title: string;
   subtitle?: string;
+  error?: string;
   children: ReactNode;
   onClose: () => void;
 }) {
@@ -33,6 +35,12 @@ export function Modal({
           <X size={19} />
         </button>
       </div>
+      {error && (
+        <div className="modal-error" role="alert">
+          <AlertCircle size={16} />
+          <span>{error}</span>
+        </div>
+      )}
       {children}
     </dialog>
   );
@@ -40,11 +48,13 @@ export function Modal({
 export function CaptureModal({
   collections,
   defaultCollection,
+  error,
   onClose,
   onSave,
 }: {
   collections: AppState['collections'];
   defaultCollection: string | null;
+  error?: string;
   onClose: () => void;
   onSave: (value: CaptureInput) => Promise<void>;
 }) {
@@ -54,6 +64,7 @@ export function CaptureModal({
     <Modal
       title="New capture"
       subtitle="The passage is saved as entered. You can edit your note later."
+      error={error}
       onClose={onClose}
     >
       <form

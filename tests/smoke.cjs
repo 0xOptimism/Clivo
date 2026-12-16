@@ -24,8 +24,68 @@ async function launch() {
   });
   const page = await app.firstWindow();
   page.setDefaultTimeout(12000);
-  await page.getByRole('heading', { name: 'Select a capture', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'New capture', exact: true }).waitFor();
   return page;
+}
+async function checkWelcome(page) {
+  for (const font of ['14px "DM Sans"', 'italic 28px "Newsreader"']) {
+    const loaded = await page.evaluate(async (value) => {
+      const faces = await document.fonts.load(value);
+      return faces.some((face) => face.status === 'loaded');
+    }, font);
+    assert(loaded, `Missing bundled font: ${font}`);
+  }
+  for (const selector of ['.title-brand img', '.reader-welcome img']) {
+    const image = page.locator(selector);
+    await image.waitFor();
+    await image.evaluate((img) => img.decode());
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const welcome = page.locator('.reader-welcome');
+  await welcome.hover();
+  const moving = await welcome.evaluate((element) =>
+    element.getAnimations({ subtree: true }).some((animation) => animation.playState === 'running'),
+  );
+  assert.equal(moving, false, 'Welcome animation ignored reduced motion');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const scene = page.getByRole('button', { name: 'Make the paper moths fly' });
+  await scene.waitFor();
+  await scene.evaluate((el) => {
+    for (const animation of el.getAnimations({ subtree: true })) animation.finish();
+  });
+  await page.locator('.flight:not(.flying)').waitFor();
+  await scene.press('Enter');
+  assert(await scene.evaluate((el) => el.getAnimations({ subtree: true }).length > 0));
+  await page.emulateMedia({ reducedMotion: null });
+}
+async function setTheme(page, label) {
+  const background = label === 'Dark' ? 'rgb(25, 28, 41)' : 'rgb(255, 252, 245)';
+  await page.getByRole('button', { name: label, exact: true }).click();
+  await page.waitForFunction(
+    ({ theme, color }) =>
+      document.documentElement.dataset.theme === theme &&
+      getComputedStyle(document.body).backgroundColor === color,
+    { theme: label.toLowerCase(), color: background },
+  );
+  const logo = page.locator('.title-brand img');
+  await logo.evaluate((img) => img.decode());
+  const asset = label === 'Dark' ? 'melie-night.svg' : 'melie-color.svg';
+  assert.equal(await logo.evaluate((img) => img.currentSrc.split('/').pop()), asset);
+}
+async function checkReader(page, excerpt) {
+  const source = page.locator('.source-quote');
+  await source.waitFor();
+  assert.equal(await source.textContent(), excerpt);
+  assert.equal(await source.evaluate((element) => element.isContentEditable), false);
+  await source.selectText();
+  assert.equal(await page.evaluate(() => window.getSelection().toString()), excerpt);
+  await page.evaluate(() => window.getSelection().removeAllRanges());
+  const overflow = await page
+    .locator('.app-shell, .workspace, .reader, .reader-content, .reader-footer')
+    .evaluateAll((elements) =>
+      elements.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.className),
+    );
+  assert.deepEqual(overflow, [], 'Reader layout overflows horizontally');
 }
 async function checkRelatedCaptures(page) {
   await page.getByRole('button', { name: 'Back to captures', exact: true }).click();
@@ -98,25 +158,36 @@ async function checkRelatedCaptures(page) {
   let page = await launch();
   const consoleErrors = [];
   page.on('pageerror', (e) => consoleErrors.push(e.message));
+  await checkWelcome(page);
+  await page.getByRole('button', { name: 'Add your first capture' }).click();
+  await page.getByLabel('Source URL', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Set up browser capture' }).click();
+  await page.getByRole('heading', { name: 'Connections' }).waitFor();
+  results.push('Bundled fonts and artwork load, and the welcome view respects reduced motion');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Dark', exact: true }).click();
-  await page.waitForFunction(
-    () =>
-      document.documentElement.dataset.theme === 'dark' &&
-      getComputedStyle(document.body).backgroundColor === 'rgb(25, 29, 27)',
-  );
+  await setTheme(page, 'Dark');
   await page.getByRole('button', { name: 'All captures', exact: false }).click();
   await page.getByRole('button', { name: 'New collection', exact: true }).click();
   await page.getByRole('textbox', { name: 'Collection name' }).fill('Clivo QA');
   await page.getByRole('button', { name: 'Create collection', exact: true }).click();
+  await page.getByRole('heading', { name: 'Clivo QA', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'New collection', exact: true }).click();
+  await page.getByLabel('Collection name').fill('Clivo QA');
+  await page.getByRole('button', { name: 'Create collection', exact: true }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('alert')
+    .getByText(/already have/)
+    .waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('alert').waitFor({ state: 'detached' });
   await page.getByRole('button', { name: 'New capture', exact: true }).click();
   await page.getByLabel('Source URL', { exact: true }).fill('https://example.com/clivo-test');
   await page.getByLabel('Title', { exact: true }).fill('Test · Keep the useful parts of the web');
-  await page
-    .locator('textarea[name="excerpt"]')
-    .fill(
-      'Save the passage, keep the source, and write down why it matters. This is an explicit Clivo test fixture.',
-    );
+  const excerpt =
+    'Save the passage, keep the source, and write down why it matters. This is an explicit Clivo test fixture.';
+  await page.locator('textarea[name="excerpt"]').fill(excerpt);
   await page
     .getByLabel('Why I saved this', { exact: true })
     .fill(
@@ -129,18 +200,19 @@ async function checkRelatedCaptures(page) {
     .waitFor();
   results.push('Manual capture visible in the desktop reader');
   await page.getByRole('button', { name: 'Star capture', exact: true }).click();
-  await page
-    .getByLabel('Your note', { exact: true })
-    .fill('Updated note with a searchable résumé.');
+  const noteField = page.getByLabel('Your note', { exact: true });
+  const editedNote = 'Updated note with a searchable résumé.';
+  await noteField.fill(editedNote);
   await page.getByRole('button', { name: 'Save note', exact: true }).click();
   await page.getByText('Note saved.', { exact: true }).waitFor();
+  assert.equal(await noteField.inputValue(), editedNote);
+  await checkReader(page, excerpt);
   await page.locator('#search').fill('resume');
   await page.locator('.capture-row').waitFor();
   assert.equal(await page.locator('.capture-row').count(), 1);
   await page.locator('#search').fill('');
   results.push('Star, explicit note save and accent-insensitive full-text search');
   // Simulate another editor through the same revision-checked application operation.
-  const noteField = page.getByLabel('Your note', { exact: true });
   await noteField.fill('A local draft');
   await page.evaluate(async () => {
     const { items } = await window.clivo.call('capture.list', { limit: 1 });
@@ -200,20 +272,10 @@ async function checkRelatedCaptures(page) {
   await page.mouse.move(0, 0);
   await page.screenshot({ path: join(project, 'screenshots/connections.png') });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Light', exact: true }).click();
-  await page.waitForFunction(
-    () =>
-      document.documentElement.dataset.theme === 'light' &&
-      getComputedStyle(document.body).backgroundColor === 'rgb(247, 246, 241)',
-  );
+  await setTheme(page, 'Light');
   await page.mouse.move(0, 0);
   await page.screenshot({ path: join(project, 'screenshots/settings-light.png') });
-  await page.getByRole('button', { name: 'Dark', exact: true }).click();
-  await page.waitForFunction(
-    () =>
-      document.documentElement.dataset.theme === 'dark' &&
-      getComputedStyle(document.body).backgroundColor === 'rgb(25, 29, 27)',
-  );
+  await setTheme(page, 'Dark');
   await page.getByRole('button', { name: 'All captures', exact: false }).click();
   await app.close();
   page = await launch();
@@ -233,6 +295,11 @@ async function checkRelatedCaptures(page) {
   );
   await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(940, 760));
+  await page.getByRole('button', { name: 'Back to captures', exact: true }).waitFor();
+  await checkReader(page, excerpt);
+  results.push(
+    'Full and compact readers fit without horizontal scrolling and preserve selectable source text',
+  );
   await page.mouse.move(0, 0);
   await page.screenshot({ path: join(project, 'screenshots/library-compact.png') });
   results.push(

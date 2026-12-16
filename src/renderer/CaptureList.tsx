@@ -1,4 +1,5 @@
-import { CheckCircle2, Folder, Inbox, Star } from 'lucide-react';
+import { useMemo } from 'react';
+import { CheckCircle2, Folder, Globe, Inbox, MessageCircle, Search, Star } from 'lucide-react';
 import type { AppState, CaptureSummary, Page } from '../shared';
 import { relative, type SourceKind, type View } from './libraryTypes';
 interface Props {
@@ -33,13 +34,14 @@ export function CaptureList({
   onCreate,
   loadMore,
 }: Props) {
+  const collectionNames = useMemo(
+    () => new Map(collections.map(({ id, name }) => [id, name])),
+    [collections],
+  );
   return (
     <section className={'capture-list ' + (compactReader ? 'reader-open' : '')}>
       <div className="list-heading">
-        <div>
-          <h1>{title}</h1>
-        </div>
-        <span className="count-label">{page.total}</span>
+        <h1 title={title}>{title}</h1>
       </div>
       <div className="list-sort">
         <span>{query ? 'Search results' : 'Recently captured'}</span>
@@ -61,19 +63,20 @@ export function CaptureList({
             aria-pressed={selected === c.id}
             className={'capture-row ' + (selected === c.id ? 'active' : '')}
             key={c.id}
-            onClick={() => {
-              onSelect(c.id);
-            }}
+            onClick={() => onSelect(c.id)}
           >
             <div className="row-top">
               <span className="row-domain">
-                {c.kind === 'tweet'
-                  ? 'Tweet'
-                  : c.kind === 'reddit'
-                    ? 'Reddit'
-                    : c.domain.replace('www.', '')}
+                {c.kind === 'web' ? <Globe size={13} /> : <MessageCircle size={13} />}
+                <span>
+                  {c.kind === 'tweet'
+                    ? 'Tweet'
+                    : c.kind === 'reddit'
+                      ? 'Reddit'
+                      : c.domain.replace(/^www\./, '')}
+                </span>
               </span>
-              <time>{relative(c.createdAt)}</time>
+              <time dateTime={c.createdAt}>{relative(c.createdAt)}</time>
             </div>
             <h2>{c.title}</h2>
             <p>{c.preview || 'Link only'}</p>
@@ -82,7 +85,7 @@ export function CaptureList({
                 {c.collectionId ? (
                   <>
                     <Folder size={12} />
-                    {collections.find((col) => col.id === c.collectionId)?.name}
+                    <span>{collectionNames.get(c.collectionId)}</span>
                   </>
                 ) : (
                   <>
@@ -91,13 +94,16 @@ export function CaptureList({
                   </>
                 )}
               </span>
-              {c.starred && <Star size={12} className="star-filled" />}
-              {c.exportState === 'sent' && <CheckCircle2 size={12} className="success" />}
+              {c.starred && <Star size={14} className="star-filled" aria-label="Starred" />}
+              {c.exportState === 'sent' && (
+                <CheckCircle2 size={13} className="success" aria-label="Sent" />
+              )}
             </div>
           </button>
         ))}
         {!page.items.length && !loading && (
           <div className="list-empty">
+            {query ? <Search size={22} /> : <Inbox size={22} />}
             <h3>
               {query
                 ? 'No matching captures'

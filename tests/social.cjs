@@ -41,7 +41,7 @@ async function launch() {
   });
   const p = await desktop.firstWindow();
   p.setDefaultTimeout(15000);
-  await p.getByRole('heading', { name: 'Select a capture', exact: true }).waitFor();
+  await p.getByRole('button', { name: 'New capture', exact: true }).waitFor();
   return p;
 }
 async function list(p, kind = 'all') {

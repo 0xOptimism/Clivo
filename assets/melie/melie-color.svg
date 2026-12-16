@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="396" height="100" viewBox="0 0 396 100" role="img" aria-label="Melie"><path fill="#FFBF18" fill-rule="evenodd" d="M10 84V36C10 10 35 1 50 18C65 1 90 10 90 36V84Q90 96 79 91L54 79Q50 77 46 79L21 91Q10 96 10 84Z"/><path fill="#191C29" d="M35 46a5.5 5.5 0 0 1 11 0v9a5.5 5.5 0 0 1-11 0ZM54 46a5.5 5.5 0 0 1 11 0v9a5.5 5.5 0 0 1-11 0Z"/><g transform="translate(105 3)"><g fill="#191C29" fill-rule="evenodd">
+<path d="M1 78V34C1 23 16 21 19 31C27 21 45 21 53 34C65 17 100 20 100 49V78C100 90 81 90 81 78V51C81 36 60 36 60 52V78C60 90 41 90 41 78V51C41 36 20 36 20 52V78C20 90 1 90 1 78Z"/>
+<path transform="translate(104 0)" d="M0 56C0 37 13 24 32 24C51 24 63 37 63 56Q63 61 58 61H18C19 69 25 73 33 73Q41 73 47 68C54 62 64 72 56 80C50 85 43 88 32 88C13 88 0 75 0 56ZM18 49H45C44 42 39 38 32 38C25 38 20 42 18 49Z"/>
+<rect x="172" y="3" width="19" height="84" rx="9.5"/>
+<circle cx="209" cy="11" r="10.5"/><rect x="199.5" y="25" width="19" height="62" rx="9.5"/>
+<path transform="translate(223 0)" d="M0 56C0 37 13 24 32 24C51 24 63 37 63 56Q63 61 58 61H18C19 69 25 73 33 73Q41 73 47 68C54 62 64 72 56 80C50 85 43 88 32 88C13 88 0 75 0 56ZM18 49H45C44 42 39 38 32 38C25 38 20 42 18 49Z"/></g></g></svg>

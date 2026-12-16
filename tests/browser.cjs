@@ -16,7 +16,7 @@ async function launch() {
     env: { ...process.env, CLIVO_DATA_DIR: dataDir },
   });
   const p = await desktop.firstWindow();
-  await p.getByRole('heading', { name: 'Select a capture', exact: true }).waitFor();
+  await p.getByRole('button', { name: 'New capture', exact: true }).waitFor();
   return p;
 }
 (async () => {

@@ -302,9 +302,9 @@ function createWindow() {
     height: 900,
     minWidth: 880,
     minHeight: 620,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#191d1b' : '#f7f6f1',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#191c29' : '#fffcf5',
     titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 20, y: 22 },
+    trafficLightPosition: { x: 20, y: 27 },
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -480,9 +480,10 @@ else {
           { role: 'windowMenu' },
         ]),
       );
-      const icon = nativeImage.createFromPath(join(extensionPath, 'icons', '32.png'));
+      const brand = join(__dirname, 'renderer', 'brand');
+      const icon = nativeImage.createFromPath(join(brand, 'tray.png'));
       tray = new Tray(icon.resize({ width: 18, height: 18 }));
-      if (!app.isPackaged) app.dock?.setIcon(join(extensionPath, 'icons', '128.png'));
+      if (!app.isPackaged) app.dock?.setIcon(join(brand, 'icon.png'));
       tray.setToolTip('Clivo');
       tray.setContextMenu(
         Menu.buildFromTemplate([

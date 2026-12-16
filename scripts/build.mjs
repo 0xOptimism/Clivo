@@ -2,7 +2,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildIcons } from './icons.mjs';
 import { build } from 'esbuild';
-import { mkdir, readFile, writeFile, copyFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, copyFile, cp } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import id from './extension-id.cjs';
 await mkdir('dist/renderer', { recursive: true });
@@ -30,9 +30,11 @@ await build({
   format: 'iife',
   jsx: 'automatic',
   target: 'chrome130',
+  external: ['./brand/*'],
   minify: true,
   define: { 'process.env.NODE_ENV': '"production"' },
 });
+await cp('assets/melie', 'dist/renderer/brand', { recursive: true });
 await copyFile('src/renderer/index.html', 'dist/renderer/index.html');
 await copyFile('src/renderer/tokens.css', 'extension/tokens.css');
 await buildIcons();
