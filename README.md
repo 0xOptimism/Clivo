@@ -1,18 +1,44 @@
-<img src="assets/melie/icon.png" width="72" height="72" alt="">
+<p align="center">
+  <img src="docs/melie.png" width="100%" alt="Melie — Keep the lines you love.">
+</p>
 
-# Melie
+<p align="center">
+  <strong>A web clipper for Mac that keeps the passage, the link, and your own words together.</strong><br>
+  Works offline on Apple silicon. No account required.
+</p>
 
-[![macOS checks](https://github.com/0xOptimism/Melie/actions/workflows/checks.yml/badge.svg)](https://github.com/0xOptimism/Melie/actions/workflows/checks.yml)
+<p align="center">
+  <a href="#try-it-locally">Get started</a> ·
+  <a href="#save-from-your-browser">Chrome &amp; Brave</a> ·
+  <a href="docs/guide.md">User guide</a> ·
+  <a href="https://github.com/users/0xOptimism/projects/2/views/1">Roadmap</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
 
-Melie is a local library for web passages on macOS. Select a paragraph in Brave or Chrome, save it with its URL, and write down why it mattered. Search for a phrase from the passage or a word from your note to find it again.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/library-dark.png">
+  <img src="docs/library.png" width="100%" alt="Melie showing a saved passage about a garden at dusk, its source, and a separate personal note">
+</picture>
 
-The original excerpt stays intact as you edit your notes. Your library works offline and needs no account.
+## From a passage to an idea
 
-![Melie showing a saved passage about a garden at dusk, its source, and a separate personal note](docs/library.png)
+Select a few lines in your browser and press **⌘⇧Y**. Add a thought while it’s fresh. Melie keeps the original words intact, even as your notes change.
 
-**0.2.0 · Alpha for Apple Silicon Macs** · [User guide](docs/guide.md) · [Roadmap](https://github.com/users/0xOptimism/projects/2/views/1) · [Contributing](CONTRIBUTING.md) · [Report a bug](https://github.com/0xOptimism/Melie/issues/new?template=bug.yml)
+When you remember what you wrote but forget where you read it, press **⌘F**. Search across your notes, saved passages, titles, and sites.
+
+## Find related captures
+
+Write *nocturnal pollinators* in a note about an orchard, and Melie can surface a field report about moths you saved last spring. Expand **Related captures** below the title to see what the two have in common.
+
+![Melie suggests “Who visits a flower at midnight?” because the captures share “nocturnal pollinators” and “moths”](docs/related-captures.png)
+
+Follow a match across collections and use the back arrow to return to your search. [How Melie finds matches on your Mac](docs/guide.md#related-captures)
 
 ## Try it locally
+
+**0.2.0 · Alpha for Apple silicon Macs**
+
+[![macOS checks](https://github.com/0xOptimism/Melie/actions/workflows/checks.yml/badge.svg)](https://github.com/0xOptimism/Melie/actions/workflows/checks.yml)
 
 Install Node.js 22.22 or later, npm, and the Xcode Command Line Tools. Melie builds a Swift helper and uses a native SQLite module.
 
@@ -26,14 +52,6 @@ npm start
 
 Choose **New capture** (⌘N), enter a URL and title, and paste a passage. Add a note and save. Try searching for a word that appears only in the note (⌘F). You can star a capture, move it into a collection, or archive it.
 
-## Find related captures
-
-Write *nocturnal pollinators* in a note about an orchard, and Melie can surface a field report about moths you saved last spring. Expand **Related captures** below the title to see what the two have in common.
-
-![Melie suggests “Who visits a flower at midnight?” because the captures share “nocturnal pollinators” and “moths”](docs/related-captures.png)
-
-Follow a match across collections and use the back arrow to return to your search. [How Melie finds matches on your Mac](docs/guide.md#related-captures)
-
 ## Save from your browser
 
 1. In Melie, go to **Connections → Brave & Chrome → Show extension folder**.
@@ -41,7 +59,12 @@ Follow a match across collections and use the back arrow to return to your searc
 3. In Melie, choose **Install local bridge**. Pin **Melie** in your browser toolbar.
 4. Select some text on a web page. Press **⌘⇧Y** or choose **Save to Melie** from the context menu. Review the selection and click **Save capture**.
 
-<img src="docs/browser-capture.png" width="392" alt="Melie showing the selected passage and its source before saving">
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/browser-capture-dark.png">
+    <img src="docs/browser-capture.png" width="392" alt="Melie showing the selected passage and its source before saving">
+  </picture>
+</p>
 
 If you already use the unpacked extension, rebuild it with `npm run build` and click **Reload** on its card in your browser’s extensions page. Keep it installed to preserve waiting captures.
 
