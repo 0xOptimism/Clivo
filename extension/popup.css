@@ -162,10 +162,18 @@ summary {
   margin-top: 4px;
   color: var(--muted);
 }
-#editor h2 {
+#edit-title {
   font-size: 18px;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
 }
 #edit-save,
 #edit-cancel {
   margin-top: 12px;
+}
+#edit-cancel {
+  margin-left: 8px;
 }

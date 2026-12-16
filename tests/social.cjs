@@ -50,6 +50,46 @@ async function list(p, kind = 'all') {
 async function detail(p, id) {
   return p.evaluate((id) => window.clivo.call('capture.get', { id }), id);
 }
+async function checkPageBoundary(popup, page, key) {
+  // Probe the real service worker from an isolated-world content script on our fixture.
+  const replies = await popup.evaluate(
+    async ({ url, key }) => {
+      const [tab] = await chrome.tabs.query({ url });
+      const [injection] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        args: [key],
+        func: (key) =>
+          Promise.all(
+            [
+              'social.editor',
+              'social.annotate',
+              'social.lookup',
+              'editor',
+              'annotate',
+              'collections',
+              'recent',
+            ].map((type) =>
+              chrome.runtime.sendMessage({
+                type,
+                key,
+                keys: [key],
+                revision: 1,
+                note: 'Rejected',
+                collectionId: null,
+              }),
+            ),
+          ),
+      });
+      return injection.result;
+    },
+    { url: page.url(), key },
+  );
+  for (const reply of replies) {
+    assert.equal(reply.failed, true);
+    assert.deepEqual(Object.keys(reply).sort(), ['error', 'failed']);
+  }
+  assert.equal(await page.locator('[data-clivo-editor], textarea, select').count(), 0);
+}
 (async () => {
   fixture = browserFixture(temp, { social: true });
   const { extension, id } = fixture;
@@ -95,23 +135,58 @@ async function detail(p, id) {
   assert.equal(capture.source.publishedLabel, 'Oct 23');
   assert(!capture.excerpt.includes('Quoted'));
   results.push('Modern X markup and canonical tweet provenance; quoted post excluded');
+  await checkPageBoundary(popup, x, 'tweet:9001');
+  await popup.evaluate(() => chrome.storage.session.set({ draft: { title: 'Pending selection' } }));
+  await x.bringToFront();
   await modernButton.click();
-  const editor = x.locator('[data-clivo-editor]');
-  await editor.getByLabel('Your note', { exact: true }).fill('A thought saved after the source.');
-  await editor.getByLabel('Collection', { exact: true }).selectOption(collectionId);
-  await x.screenshot({ path: path.join(root, 'screenshots/social-note.png') });
-  await editor.getByRole('button', { name: 'Save note', exact: true }).click();
-  await editor.waitFor({ state: 'detached' });
+  // Brave's toolbar popup is a separate extension view, outside the site's document.
+  await popup.waitForFunction(
+    () => {
+      const [view] = chrome.extension.getViews({ type: 'popup' });
+      return view?.document.querySelector('#editor')?.hidden === false;
+    },
+    undefined,
+    { timeout: 8000 },
+  );
+  assert.equal(await x.locator('[data-clivo-editor], textarea, select').count(), 0);
+  const title = await popup.evaluate((collectionId) => {
+    const [view] = chrome.extension.getViews({ type: 'popup' });
+    const doc = view.document;
+    doc.querySelector('#edit-note').value = 'A thought saved after the source.';
+    doc.querySelector('#edit-collection').value = collectionId;
+    doc.querySelector('#edit-save').click();
+    return doc.querySelector('#edit-title').textContent;
+  }, collectionId);
+  assert.equal(title, capture.title);
+  await popup.waitForFunction(
+    () =>
+      chrome.extension.getViews({ type: 'popup' })[0]?.document.querySelector('#editor')?.hidden,
+  );
+  const nextPopup = await popup.evaluate(async (url) => {
+    const [tab] = await chrome.tabs.query({ url });
+    const { draft } = await chrome.storage.session.get('draft');
+    chrome.extension.getViews({ type: 'popup' })[0].close();
+    return { url: await chrome.action.getPopup({ tabId: tab.id }), draft };
+  }, x.url());
+  assert.deepEqual(nextPopup, { url: popup.url(), draft: { title: 'Pending selection' } });
   capture = (await detail(appPage, tweets.items[0].id)).capture;
   assert.equal(capture.note, 'A thought saved after the source.');
   assert.equal(capture.collectionId, collectionId);
   assert.equal(capture.revision, 2);
-  results.push('Post-capture note and collection saved through a revision-checked browser receipt');
+  assert.equal(capture.excerpt, 'Exact modern X post text. Keep this source.');
+  results.push(
+    'A trusted click opens the extension popup for that post, with no editor or private messages in the page',
+  );
   await x.reload();
+  await x
+    .locator('[data-clivo-post="tweet:9001"]')
+    .getByRole('button', { name: 'Save to Clivo' })
+    .click();
   await x
     .locator('[data-clivo-post="tweet:9001"]')
     .getByRole('button', { name: 'Edit Clivo capture' })
     .waitFor();
+  assert.equal((await detail(appPage, capture.id)).capture.note, capture.note);
   assert.equal((await list(appPage, 'tweet')).total, 1);
   await x
     .locator('[data-clivo-post="tweet:9002"]')
@@ -135,7 +210,7 @@ async function detail(p, id) {
   await x.getByText('Expand the post first', { exact: true }).waitFor();
   assert.equal((await list(appPage, 'tweet')).total, 2);
   results.push(
-    'Legacy X layout, dynamic cards, saved state after reload and collapsed-text protection',
+    'Legacy X layout, dynamic cards, private history and deduplication after reload and collapsed-text protection',
   );
   await x.screenshot({ path: path.join(root, 'screenshots/social-x.png') });
   const reddit = await browser.newPage();
@@ -144,6 +219,7 @@ async function detail(p, id) {
   await reddit.goto('https://www.reddit.com/r/programming/comments/abc123/a_useful_discussion/');
   await reddit.getByRole('button', { name: 'Save to Clivo' }).click();
   await reddit.getByRole('button', { name: 'Edit Clivo capture' }).waitFor();
+  await checkPageBoundary(popup, reddit, 'reddit:abc123');
   const posts = await list(appPage, 'reddit');
   assert.equal(posts.total, 1);
   const post = (await detail(appPage, posts.items[0].id)).capture;
@@ -162,6 +238,18 @@ async function detail(p, id) {
   await popup.locator('.receipt').first().waitFor();
   assert.equal(await popup.locator('.receipt').count(), 3);
   await popup.screenshot({ path: path.join(root, 'screenshots/social-popup.png') });
+  await popup.locator('.receipt').filter({ hasText: post.title }).click();
+  await popup.locator('#edit-note').fill('Note from the popup.');
+  await popup.locator('#edit-collection').selectOption(collectionId);
+  await popup.locator('body').screenshot({ path: path.join(root, 'screenshots/social-note.png') });
+  await popup.locator('#edit-save').click();
+  await popup.locator('#editor').waitFor({ state: 'hidden' });
+  const annotated = (await detail(appPage, post.id)).capture;
+  assert.equal(annotated.note, 'Note from the popup.');
+  assert.equal(annotated.collectionId, collectionId);
+  assert.equal(annotated.excerpt, post.excerpt);
+  await checkPageBoundary(popup, reddit, 'reddit:abc123');
+  results.push('Recent captures edits Reddit notes and collections only in the popup');
   await desktop.close();
   desktop = null;
   await x.evaluate(

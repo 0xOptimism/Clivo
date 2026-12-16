@@ -56,7 +56,7 @@ function tab(recent) {
   $('recent').hidden = !recent;
   $('tab-capture').classList.toggle('active', !recent);
   $('tab-recent').classList.toggle('active', recent);
-  if (recent) void recentList();
+  if (recent && !editing) void recentList();
 }
 $('tab-capture').addEventListener('click', () => tab(false));
 $('tab-recent').addEventListener('click', () => tab(true));
@@ -91,30 +91,39 @@ async function recentList() {
   }
 }
 async function edit(key) {
+  if (editing) return;
+  editing = { key };
+  tab(true);
+  $('recent-list').hidden = true;
+  status('Loading note…');
   try {
     const r = await send({ type: 'editor', key });
-    editing = { key, revision: r.revision };
-    $('editor').hidden = false;
-    $('recent-list').hidden = true;
+    editing.revision = r.revision;
+    $('edit-title').textContent = r.title;
     $('edit-note').value = r.note;
     $('edit-collection').replaceChildren(new Option('Inbox', ''));
     for (const c of r.collections) $('edit-collection').add(new Option(c.name, c.id));
     $('edit-collection').value = r.collectionId || '';
+    $('editor').hidden = false;
     $('edit-note').focus();
     status('The original post text stays unchanged.');
   } catch (e) {
+    closeEditor();
     status(e.message);
   }
 }
-$('edit-cancel').addEventListener('click', () => {
+function closeEditor() {
   $('editor').hidden = true;
   $('recent-list').hidden = false;
   editing = null;
-});
+  status('');
+  void recentList();
+}
+$('edit-cancel').addEventListener('click', closeEditor);
 $('editor').addEventListener('submit', async (e) => {
   e.preventDefault();
-  if (!editing) return;
-  $('edit-save').disabled = true;
+  if (!editing?.revision || $('edit-save').disabled) return;
+  for (const field of $('editor').elements) field.disabled = true;
   try {
     await send({
       type: 'annotate',
@@ -122,19 +131,15 @@ $('editor').addEventListener('submit', async (e) => {
       note: $('edit-note').value,
       collectionId: $('edit-collection').value || null,
     });
-    $('editor').hidden = true;
-    $('recent-list').hidden = false;
-    editing = null;
+    closeEditor();
     status('Note saved on your Mac.');
-    await recentList();
   } catch (e) {
     status(e.message);
   } finally {
-    $('edit-save').disabled = false;
+    for (const field of $('editor').elements) field.disabled = false;
   }
 });
-async function initialize() {
-  await permissions();
+async function loadCapture() {
   const stored = await chrome.storage.session.get('draft');
   let draft = stored.draft;
   await chrome.storage.session.remove('draft');
@@ -229,6 +234,17 @@ $('open').addEventListener('click', async () => {
     status(e.message);
   }
 });
-initialize().catch(() =>
-  status('Clivo could not read this page. Manual capture is still available.'),
-);
+function startCapture() {
+  loadCapture().catch(() =>
+    status('Clivo could not read this page. Manual capture is still available.'),
+  );
+}
+permissions().catch(() => status('Clivo could not check site permissions.'));
+const editKey = new URLSearchParams(location.hash.slice(1)).get('edit');
+if (editKey) {
+  // Don't read the active page or consume a pending capture draft when editing.
+  $('tab-capture').addEventListener('click', startCapture, { once: true });
+  void edit(editKey);
+} else {
+  startCapture();
+}
