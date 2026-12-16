@@ -34,7 +34,8 @@ export function Connections({ data, act }: { data: AppState; act: Action }) {
         )?.id;
       setMapping({
         title: find('title') || '',
-        exportId: find('rich_text', 'Clivo export ID') || '',
+        exportId:
+          find('rich_text', 'Melie export ID') || find('rich_text', 'Clivo export ID') || '',
         url: find('url', 'Source URL'),
         date: find('date', 'Captured at'),
         collection: find('rich_text', 'Collection'),
@@ -67,7 +68,7 @@ export function Connections({ data, act }: { data: AppState; act: Action }) {
           <li>
             <span>2</span>
             <div>
-              Choose <strong>Load unpacked</strong> and select the Clivo extension folder.
+              Choose <strong>Load unpacked</strong> and select the Melie extension folder.
               <button
                 type="button"
                 className="text-button"
@@ -79,7 +80,7 @@ export function Connections({ data, act }: { data: AppState; act: Action }) {
           </li>
           <li>
             <span>3</span>
-            <div>Install the local bridge, then pin Clivo in your browser toolbar.</div>
+            <div>Install the local bridge, then pin Melie in your browser toolbar.</div>
           </li>
         </ol>
         <div className="panel-footer">
@@ -140,7 +141,7 @@ export function Connections({ data, act }: { data: AppState; act: Action }) {
                 Name <small>title · required</small>
               </span>
               <span>
-                Clivo export ID <small>text · required</small>
+                Melie export ID <small>text · required</small>
               </span>
               <span>
                 Source URL <small>url</small>
@@ -224,7 +225,7 @@ export function Connections({ data, act }: { data: AppState; act: Action }) {
                 {(
                   [
                     ['title', 'Page title', 'title'],
-                    ['exportId', 'Clivo export ID', 'rich_text'],
+                    ['exportId', 'Melie export ID', 'rich_text'],
                     ['url', 'Source URL', 'url'],
                     ['date', 'Captured at', 'date'],
                     ['collection', 'Collection', 'rich_text'],

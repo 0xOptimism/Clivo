@@ -40,7 +40,7 @@ export function createDatabaseService(
   worker.on('error', fail);
   worker.on('exit', (code) => {
     if (!closing || code !== 0)
-      fail(new Error('The library worker stopped. Restart Clivo before continuing.'));
+      fail(new Error('The library worker stopped. Restart Melie before continuing.'));
   });
   worker.on('message', (message) => {
     if (message.ready) {
@@ -59,9 +59,9 @@ export function createDatabaseService(
   });
   async function request(operation: LibraryOperation, args: unknown[]) {
     if (dead || (closing && operation !== 'close'))
-      throw new Error('The library is closing. Reopen Clivo and try again.');
+      throw new Error('The library is closing. Reopen Melie and try again.');
     await ready;
-    if (dead) throw new Error('The library worker is unavailable. Restart Clivo.');
+    if (dead) throw new Error('The library worker is unavailable. Restart Melie.');
     const id = ++sequence;
     return new Promise((resolve, reject) => {
       pending.set(id, { resolve, reject });

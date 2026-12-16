@@ -81,7 +81,7 @@ export function SettingsPage({ data, act }: { data: AppState; act: Action }) {
       <section className="panel subtle">
         <h2>Melie {data.version}</h2>
         <p>macOS · Apple Silicon</p>
-        <p>This alpha appears as Clivo in Finder and the menu bar. Press ⌘Q to quit.</p>
+        <p>Closing the window keeps Melie in the menu bar. Press ⌘Q to quit.</p>
         <p className="path-text">{data.dataPath}</p>
       </section>
     </div>

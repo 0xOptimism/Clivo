@@ -1,3 +1,5 @@
+import icon from '../../assets/melie/mark.png';
+import tokens from '../renderer/tokens.css';
 import style from './social.css';
 import type { SocialSource } from '../shared';
 
@@ -9,16 +11,50 @@ type Post = {
   source: SocialSource;
   partial: boolean;
 };
-type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; state: string };
+const labels = {
+  new: { text: 'Save to Melie', hint: 'Save the visible text of this post.' },
+  saving: { text: 'Saving…', hint: 'Saving to Melie…' },
+  saved: {
+    text: 'Saved · Edit',
+    name: 'Edit Melie capture',
+    hint: 'Edit your note and collection in the Melie extension popup.',
+  },
+  popupBlocked: {
+    text: 'Open Melie',
+    name: 'Open Melie → Recent captures',
+    hint: 'Try again or open Recent captures in the Melie extension.',
+  },
+  existing: { text: 'Already in Melie', hint: 'Open the desktop library to edit this capture.' },
+  queued: {
+    text: 'Waiting · Retry',
+    name: 'Retry Melie capture',
+    hint: 'Saved in this browser. Waiting for your Mac.',
+  },
+  partial: { text: 'Expand post first', hint: 'Show the full text in the page, then save it.' },
+  oversized: { text: 'Post too long', hint: 'This post exceeds 20,000 characters.' },
+  error: { text: 'Retry save', name: 'Retry Melie capture', hint: 'Could not save this post.' },
+};
+type State = keyof typeof labels;
+type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; state?: State };
 (() => {
-  const global = globalThis as typeof globalThis & { __clivoSocial?: boolean };
-  if (global.__clivoSocial) return;
-  global.__clivoSocial = true;
+  const global = globalThis as typeof globalThis & { __melieSocial?: boolean };
+  if (global.__melieSocial) return;
+  global.__melieSocial = true;
   const isX = ['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com'].includes(location.hostname);
   const selector = isX
     ? 'article'
     : 'shreddit-post,.thing.link[data-fullname],div[data-testid="post-container"]';
   const controls = new Map<Element, Control>();
+  // Parse the shared palette and bookmark once, even on a long feed.
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(`${tokens.replaceAll(':root', '.melie')}
+    .melie { --bookmark: url("${icon}"); }
+    ${style}`);
+  function attach(host: HTMLElement) {
+    const shadow = host.attachShadow({ mode: 'open' });
+    shadow.adoptedStyleSheets = [sheet];
+    return shadow;
+  }
   let stopped = false,
     timer: ReturnType<typeof setTimeout> | undefined;
   function owned<T extends Element>(root: Element, query: string): T[] {
@@ -156,45 +192,16 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
     if (r?.failed) throw new Error(r.error);
     return r;
   }
-  function label(button: HTMLButtonElement, text: string, title = '', accessibleName = text) {
-    button.textContent = text;
-    button.title = title;
-    button.setAttribute('aria-label', accessibleName);
-  }
-  function appearance(c: Control, state: string, error = '') {
+  function appearance(c: Control, state: State, detail?: string) {
+    if (c.state === state && !detail) return;
     c.state = state;
     const { button } = c;
+    const label = labels[state];
+    button.dataset.state = state;
     button.disabled = state === 'saving' || state === 'existing';
-    button.className = state === 'saved' ? 'success' : state === 'queued' ? 'waiting' : '';
-    switch (state) {
-      case 'existing':
-        return label(
-          button,
-          '✓ Already in Clivo',
-          'Open the desktop library to edit this capture.',
-          'Already in Clivo',
-        );
-      case 'saved':
-        return label(
-          button,
-          '✓ Saved · Edit',
-          'Edit your note and collection in the Clivo extension popup.',
-          'Edit Clivo capture',
-        );
-      case 'queued':
-        return label(
-          button,
-          '… Waiting · Retry',
-          'Saved in this browser. Waiting for Clivo.',
-          'Retry Clivo capture',
-        );
-      case 'saving':
-        return label(button, 'Saving…');
-      case 'error':
-        return label(button, 'Retry Clivo', error);
-      default:
-        return label(button, '+ Clivo', '', 'Save to Clivo');
-    }
+    button.textContent = label.text;
+    button.setAttribute('aria-label', 'name' in label ? label.name : label.text);
+    button.title = detail || label.hint;
   }
   function add(root: Element, post: Post) {
     const old = controls.get(root);
@@ -204,13 +211,12 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
       controls.delete(root);
     }
     const host = document.createElement('span');
-    host.dataset.clivoPost = post.key;
-    host.style.cssText =
-      'display:inline-flex;align-items:center;margin:4px 8px;position:relative;vertical-align:middle';
-    const shadow = host.attachShadow({ mode: 'open' });
-    shadow.innerHTML = `<style>${style}</style><button type="button">+ Clivo</button>`;
-    const button = shadow.querySelector('button')!;
-    const control = { key: post.key, host, button, state: 'new' };
+    host.dataset.meliePost = post.key;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'melie';
+    attach(host).append(button);
+    const control: Control = { key: post.key, host, button };
     controls.set(root, control);
     appearance(control, 'new');
     if (isX) {
@@ -224,26 +230,21 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
       if (!event.isTrusted || control.state === 'saving') return;
       const current = extract(root);
       if (!current || current.key !== control.key) return;
-      if (control.state === 'saved') {
+      if (control.state === 'saved' || control.state === 'popupBlocked') {
         try {
           await send({ type: 'social.openPopup', key: current.key });
           appearance(control, 'saved');
         } catch {
-          // Keep the saved state so another click retries opening the editor.
-          label(
-            button,
-            'Open Clivo → Recent captures',
-            'Choose this post in the extension popup to edit your note.',
-          );
+          appearance(control, 'popupBlocked');
         }
         return;
       }
       if (current.partial) {
-        label(button, 'Expand the post first', 'Show the full text in the page, then save it.');
+        appearance(control, 'partial');
         return;
       }
       if (current.excerpt.length > 20000) {
-        label(button, 'Post exceeds 20,000 characters');
+        appearance(control, 'oversized');
         return;
       }
       appearance(control, 'saving');
@@ -286,7 +287,7 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
     timer = setTimeout(scan, 180);
   };
   const observer = new MutationObserver((records) => {
-    if (records.every((r) => (r.target as Element).closest?.('[data-clivo-post]'))) return;
+    if (records.every((r) => (r.target as Element).closest?.('[data-melie-post]'))) return;
     schedule();
   });
   observer.observe(document.documentElement, {
@@ -299,7 +300,7 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
   const interval = setInterval(scan, 15000);
   addEventListener('scroll', schedule, { passive: true });
   chrome.runtime.onMessage.addListener((message) => {
-    if (message.type === 'clivo.disable') {
+    if (message.type === 'melie.disable') {
       stopped = true;
       observer.disconnect();
       clearInterval(interval);
@@ -307,7 +308,7 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
       removeEventListener('scroll', schedule);
       for (const c of controls.values()) c.host.remove();
       controls.clear();
-      global.__clivoSocial = false;
+      global.__melieSocial = false;
     }
   });
   scan();

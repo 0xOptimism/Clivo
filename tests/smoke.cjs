@@ -7,22 +7,24 @@ const { testHost } = require('./native-host.cjs');
 const assert = require('node:assert/strict');
 const project = resolve(__dirname, '..');
 if (process.argv.includes('--packaged'))
-  process.env.CLIVO_EXECUTABLE = join(
+  process.env.MELIE_EXECUTABLE = join(
     project,
-    'release/Clivo-darwin-arm64/Clivo.app/Contents/MacOS/Clivo',
+    'release/Melie-darwin-arm64/Melie.app/Contents/MacOS/Melie',
   );
-const dataDir = mkdtempSync(join(tmpdir(), 'clivo-ui-'));
+const dataDir = mkdtempSync(join(tmpdir(), 'melie-ui-'));
 const host = testHost();
 const results = [];
 let app;
 async function launch() {
   app = await _electron.launch({
-    ...(process.env.CLIVO_EXECUTABLE
-      ? { executablePath: process.env.CLIVO_EXECUTABLE, args: [] }
+    ...(process.env.MELIE_EXECUTABLE
+      ? { executablePath: process.env.MELIE_EXECUTABLE, args: [] }
       : { args: [project] }),
-    env: { ...process.env, CLIVO_DATA_DIR: dataDir },
+    env: { ...process.env, MELIE_DATA_DIR: dataDir },
   });
   const page = await app.firstWindow();
+  assert.equal(await app.evaluate(({ app }) => app.getName()), 'Melie');
+  await page.waitForFunction(() => document.title === 'Melie');
   page.setDefaultTimeout(12000);
   await page.getByRole('button', { name: 'New capture', exact: true }).waitFor();
   return page;
@@ -90,7 +92,7 @@ async function checkReader(page, excerpt) {
 async function checkRelatedCaptures(page) {
   await page.getByRole('button', { name: 'Back to captures', exact: true }).click();
   await page.evaluate(async () => {
-    await window.clivo.call('capture.create', {
+    await window.melie.call('capture.create', {
       id: crypto.randomUUID(),
       title: 'The orchard after dark',
       url: 'https://garden.example/orchard',
@@ -105,8 +107,8 @@ async function checkRelatedCaptures(page) {
   await note.fill('Keep this draft');
   // A new connection can arrive while a different capture is open for editing.
   const target = await page.evaluate(async () => {
-    const collectionId = await window.clivo.call('collection.create', { name: 'Field reports' });
-    return window.clivo.call('capture.create', {
+    const collectionId = await window.melie.call('collection.create', { name: 'Field reports' });
+    return window.melie.call('capture.create', {
       id: crypto.randomUUID(),
       collectionId,
       title: 'Who visits a flower at midnight?',
@@ -144,7 +146,7 @@ async function checkRelatedCaptures(page) {
   await page.locator('.reader h1').getByText('The orchard after dark').waitFor();
   await summary.waitFor();
   await page.evaluate(
-    (id) => window.clivo.call('capture.flag', { id, field: 'archived', value: true }),
+    (id) => window.melie.call('capture.flag', { id, field: 'archived', value: true }),
     target.id,
   );
   await summary.waitFor({ state: 'detached' });
@@ -169,11 +171,11 @@ async function checkRelatedCaptures(page) {
   await setTheme(page, 'Dark');
   await page.getByRole('button', { name: 'All captures', exact: false }).click();
   await page.getByRole('button', { name: 'New collection', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Collection name' }).fill('Clivo QA');
+  await page.getByRole('textbox', { name: 'Collection name' }).fill('Melie QA');
   await page.getByRole('button', { name: 'Create collection', exact: true }).click();
-  await page.getByRole('heading', { name: 'Clivo QA', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Melie QA', exact: true }).waitFor();
   await page.getByRole('button', { name: 'New collection', exact: true }).click();
-  await page.getByLabel('Collection name').fill('Clivo QA');
+  await page.getByLabel('Collection name').fill('Melie QA');
   await page.getByRole('button', { name: 'Create collection', exact: true }).click();
   await page
     .getByRole('dialog')
@@ -183,10 +185,10 @@ async function checkRelatedCaptures(page) {
   await page.keyboard.press('Escape');
   await page.getByRole('alert').waitFor({ state: 'detached' });
   await page.getByRole('button', { name: 'New capture', exact: true }).click();
-  await page.getByLabel('Source URL', { exact: true }).fill('https://example.com/clivo-test');
+  await page.getByLabel('Source URL', { exact: true }).fill('https://example.com/melie-test');
   await page.getByLabel('Title', { exact: true }).fill('Test · Keep the useful parts of the web');
   const excerpt =
-    'Save the passage, keep the source, and write down why it matters. This is an explicit Clivo test fixture.';
+    'Save the passage, keep the source, and write down why it matters. This is an explicit Melie test fixture.';
   await page.locator('textarea[name="excerpt"]').fill(excerpt);
   await page
     .getByLabel('Why I saved this', { exact: true })
@@ -215,8 +217,8 @@ async function checkRelatedCaptures(page) {
   // Simulate another editor through the same revision-checked application operation.
   await noteField.fill('A local draft');
   await page.evaluate(async () => {
-    const { items } = await window.clivo.call('capture.list', { limit: 1 });
-    await window.clivo.call('capture.update', {
+    const { items } = await window.melie.call('capture.list', { limit: 1 });
+    await window.melie.call('capture.update', {
       id: items[0].id,
       revision: items[0].revision,
       note: 'Saved from another editor',
@@ -316,7 +318,7 @@ async function checkRelatedCaptures(page) {
   const report = {
     testedAt: new Date().toISOString(),
     project,
-    packaged: !!process.env.CLIVO_EXECUTABLE,
+    packaged: !!process.env.MELIE_EXECUTABLE,
     dataDir,
     electron: require('electron/package.json').version,
     results,

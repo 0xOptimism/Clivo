@@ -1,6 +1,5 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildIcons } from './icons.mjs';
 import { build } from 'esbuild';
 import { mkdir, readFile, writeFile, copyFile, cp } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -20,7 +19,7 @@ await build({
   entryPoints: ['src/main.ts', 'src/db-worker.ts', 'src/preload.ts'],
   outdir: 'dist',
   sourcemap: true,
-  define: { CLIVO_EXTENSION_ID: JSON.stringify(id) },
+  define: { MELIE_EXTENSION_ID: JSON.stringify(id) },
 });
 await build({
   entryPoints: ['src/renderer/App.tsx'],
@@ -36,12 +35,17 @@ await build({
 });
 await cp('assets/melie', 'dist/renderer/brand', { recursive: true });
 await copyFile('src/renderer/index.html', 'dist/renderer/index.html');
-await copyFile('src/renderer/tokens.css', 'extension/tokens.css');
-await buildIcons();
+for (const sheet of ['tokens.css', 'fonts.css']) {
+  await copyFile(`src/renderer/${sheet}`, `extension/${sheet}`);
+}
+await cp('assets/melie', 'extension/brand', {
+  recursive: true,
+  filter: (path) => !path.endsWith('.png'),
+});
 await build({
   entryPoints: { background: 'src/extension/background.ts', social: 'src/extension/social.ts' },
   outdir: 'extension',
-  loader: { '.css': 'text' },
+  loader: { '.css': 'text', '.png': 'dataurl' },
   bundle: true,
   platform: 'browser',
   format: 'iife',
@@ -56,10 +60,10 @@ execFileSync(
     'swiftc',
     '-O',
     '-module-cache-path',
-    join(tmpdir(), 'clivo-swift-cache'),
+    join(tmpdir(), 'melie-swift-cache'),
     'dist/Host.swift',
     '-o',
-    'native/clivo-host',
+    'native/melie-host',
   ],
   { stdio: 'inherit' },
 );

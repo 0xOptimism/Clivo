@@ -39,7 +39,7 @@ const snapshotSchema = z.object({
   config: notionConfigSchema,
 });
 const librarySchema = z.object({
-  format: z.literal('clivo-library'),
+  format: z.enum(['melie-library', 'clivo-library']),
   version: z.literal(1),
   collections: z
     .array(z.object({ id: z.string().uuid(), name: z.string().trim().min(1).max(80) }))
@@ -85,7 +85,7 @@ export class Store {
     this.db.pragma('synchronous = FULL');
     this.db.pragma('foreign_keys = ON');
     const version = this.db.pragma('user_version', { simple: true }) as number;
-    if (version > 3) throw new Error('This library needs a newer Clivo version.');
+    if (version > 3) throw new Error('This library needs a newer Melie version.');
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS collections (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE);
       CREATE TABLE IF NOT EXISTS captures (
@@ -135,7 +135,7 @@ export class Store {
     // An interrupted delivery may already have reached Notion: verify it before any further creation.
     this.db
       .prepare(
-        "UPDATE exports SET state='needs_attention', error='Clivo stopped during delivery. Check delivery before trying again.' WHERE state IN ('sending','verifying')",
+        "UPDATE exports SET state='needs_attention', error='Melie stopped during delivery. Check delivery before trying again.' WHERE state IN ('sending','verifying')",
       )
       .run();
   }
@@ -443,7 +443,7 @@ export class Store {
   }
   async restoreFile(file: string) {
     if ((await stat(file)).size > 32 * 1024 * 1024)
-      throw new Error('Choose a Clivo JSON export of 32 MiB or less.');
+      throw new Error('Choose a Melie JSON export of 32 MiB or less.');
     this.restore(JSON.parse(await readFile(file, 'utf8')));
     return true;
   }
@@ -506,7 +506,7 @@ export class Store {
   }
   portable() {
     return {
-      format: 'clivo-library',
+      format: 'melie-library',
       version: 1,
       exportedAt: new Date().toISOString(),
       captures: (

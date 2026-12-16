@@ -1,4 +1,4 @@
-# Using Clivo
+# Using Melie
 
 [Back to the README](../README.md)
 
@@ -8,46 +8,46 @@ Press **⌘N** to save a link or passage, **⌘F** to search, and **⌘,** for s
 
 **Inbox** holds captures without a collection. Select a capture to read the full text. Edit your note or choose a collection and click **Save note**. The excerpt, original link, and capture time stay attached to the record. Archiving moves the capture out of the active library. You can bring it back from **Archive**.
 
-If another editor saves a newer revision while you type, Clivo keeps your draft visible. Copy the parts you want to keep, choose **Discard draft and reload**, then merge your changes into the latest note.
+If another editor saves a newer revision while you type, Melie keeps your draft visible. Copy the parts you want to keep, choose **Discard draft and reload**, then merge your changes into the latest note.
 
 ### Related captures
 
 Expand **Related captures** below the title to see up to three suggestions, each with the words the two captures share. Choose one to read it, then use the back arrow to return. Your search and filters stay in place. If you have an unsaved note, cancel the prompt and save your draft before leaving.
 
-Clivo compares titles, excerpts, and saved notes on this Mac. It favors distinctive words and two-word phrases, especially in titles and notes. Suggestions can come from any collection. Archived captures count toward word frequency but never appear as suggestions.
+Melie compares titles, excerpts, and saved notes on this Mac. It favors distinctive words and two-word phrases, especially in titles and notes. Suggestions can come from any collection. Archived captures count toward word frequency but never appear as suggestions.
 
 The section stays hidden when there’s no match. Short terms, common words, and ideas expressed in different words can go undetected.
 
 ## Browser capture
 
-[Install the browser extension and bridge](../README.md#save-from-your-browser). On an HTTP or HTTPS page, select text and open the extension. You can save the link alone by leaving the passage blank. Passages are limited to 20,000 characters and notes to 5,000. The extension skips selections in editable fields. For inaccessible frames, internal pages, or embedded PDFs, copy a public source URL and use **New capture**.
+[Install the browser extension and bridge](../README.md#save-from-your-browser). On an HTTP or HTTPS page, select text and open the extension. Choose **Add a note or choose a collection** to organize the capture before saving. Leave the passage blank to save just the link. Passages are limited to 20,000 characters and notes to 5,000. The extension skips selections in editable fields. For inaccessible frames, internal pages, or embedded PDFs, copy a public source URL and use **New capture**.
 
 ### Waiting for the desktop app
 
-**Saved in browser** means the capture is in a local queue. Keep the extension installed and leave its data intact until Clivo confirms delivery. The queue holds up to 100 captures or 10 MiB. The browser retries periodically while Clivo is running. To retry immediately, open Clivo and click **Retry waiting captures**.
+**Saved in browser** means the capture is in a local queue. Keep the extension installed and leave its data intact until Melie confirms delivery. The queue holds up to 100 captures or 10 MiB. The browser retries periodically while Melie is running. To retry immediately, open Melie and click **Retry waiting captures**.
 
 An explicit action can start the packaged app in the background. Scheduled retries cannot. If you move the app, open it at the new location and choose **Connections → Repair bridge**.
 
-After delivery, the browser keeps a receipt with the title, source type, time, identifiers, and an edit token. **Recent captures** shows the newest 20 receipts. The extension keeps up to 100 delivered receipts. Older captures remain available in the desktop app.
+After delivery, the browser keeps a receipt with the title, source type, time, identifiers, and an edit token. **Recent captures** shows the newest 20 receipts. Select a row marked **Saved on your Mac** to edit the note or move the capture to a different collection. The original passage stays unchanged. The extension keeps up to 100 delivered receipts. Older captures remain available in the desktop app.
 
 ### X and Reddit
 
-Choose **Enable X buttons** or **Enable Reddit buttons** in the popup. Each option asks for access to that site's supported domains. Use the same control to revoke it.
+In Melie, expand **Buttons on posts** and choose **Enable X buttons** or **Enable Reddit buttons**. Each option asks for access to that site's supported domains. Use the same control to revoke it.
 
-Expand the post first, then click **+ Clivo**. Clivo saves visible text, the permalink, the post ID, and available author and publication details. Media, quoted posts, and comment threads are outside the capture. If a site layout changes, select the passage manually.
+Expand the post first, then click **Save to Melie**. Melie saves visible text, the permalink, the post ID, and available author and publication details. Media, quoted posts, and comment threads are outside the capture. If a site layout changes, select the passage manually.
 
-Choose **✓ Saved · Edit** to open that post in the extension popup. Add your note or choose a collection there. You can also open Clivo from the toolbar and choose **Recent captures**. Notes and collection names stay out of the web page.
+Choose **Saved · Edit** to open that post in the Melie extension. Add a note or choose a collection there. You can also open Melie from the toolbar and choose **Recent captures**. Notes and collection names stay out of the web page.
 
-After a page reload, buttons start at **+ Clivo** so the page cannot see your previous saves. Saving the same post again keeps the first excerpt and your note. If you saved it in another browser, edit it in the desktop library.
+After a page reload, every button starts at **Save to Melie** so the page cannot see your previous saves. Saving the same post again keeps the first excerpt and your note. If you saved it in another browser, edit it in the desktop library.
 
 ## Notion
 
-Clivo works without a Notion connection. To send a snapshot, create an internal connection with read and insert access and share the target database with it.
+Melie works without a Notion connection. To send a snapshot, create an internal connection with read and insert access and share the target database with it.
 
 | Suggested property | Notion type | Required |
 | --- | --- | --- |
 | Name | Title | Yes |
-| Clivo export ID | Text | Yes |
+| Melie export ID | Text | Yes |
 | Source URL | URL | No |
 | Captured at | Date | No |
 | Collection | Text | No |
@@ -59,7 +59,7 @@ Clivo works without a Notion connection. To send a snapshot, create an internal 
 
 Each delivery records a specific revision and destination. Sending the same revision to the same destination reuses its export record. Editing a note later leaves the remote page alone.
 
-If delivery is uncertain, go to **Exports → Check delivery**. Clivo looks up the export ID and verifies the page properties and blocks. If a page is missing, duplicated, or edited, inspect the destination manually. The local snapshot stays available for comparison. Automated tests simulate these requests. A live Notion workspace has not been verified.
+If delivery is uncertain, go to **Exports → Check delivery**. Melie looks up the export ID and verifies the page properties and blocks. If a page is missing, duplicated, or edited, inspect the destination manually. The local snapshot stays available for comparison. Automated tests simulate these requests. A live Notion workspace has not been verified.
 
 ## Backups and restore
 
@@ -69,6 +69,6 @@ Open **Settings → Show library in Finder** to locate the active database. Keep
 | --- | --- |
 | **Back up** | Writes a consistent SQLite copy, including the encrypted Notion token if connected. Access to the token depends on the macOS Keychain. |
 | **Export** | Writes a JSON file with captures, collections, IDs, and export history, plus a Markdown copy for reading. Connection credentials and browser edit tokens are excluded. |
-| **Restore** | Imports a Clivo JSON file into a library with no captures or collections. The limit is 32 MiB, 1,000 captures, and 1,000 collections. |
+| **Restore** | Imports a Melie JSON file into a library with no captures or collections. The limit is 32 MiB, 1,000 captures, and 1,000 collections. |
 
-For a large library, use a SQLite backup. A JSON export can exceed the restore limits. Clivo also takes a backup beside the database before a schema migration. Restored Notion history never starts a delivery on its own. Reconnect Notion separately if needed.
+For a large library, use a SQLite backup. A JSON export can exceed the restore limits. Melie also takes a backup beside the database before a schema migration. Restored Notion history never starts a delivery on its own. Reconnect Notion separately if needed.

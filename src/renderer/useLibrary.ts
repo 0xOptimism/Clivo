@@ -37,7 +37,7 @@ export function useLibrary(context: Context, onError: (message: string) => void)
   const loadMetadata = useCallback(async () => {
     const id = ++sequence.current.metadata;
     try {
-      const result = await window.clivo.call<AppState>('app.info');
+      const result = await window.melie.call<AppState>('app.info');
       if (id === sequence.current.metadata) setData(result);
     } catch (e) {
       if (id === sequence.current.metadata) errors.current((e as Error).message);
@@ -51,7 +51,7 @@ export function useLibrary(context: Context, onError: (message: string) => void)
       const id = ++sequence.current.list;
       setLoading(true);
       try {
-        const result = await window.clivo.call<Page<CaptureSummary>>('capture.list', {
+        const result = await window.melie.call<Page<CaptureSummary>>('capture.list', {
           query: c.query,
           view: c.view,
           collectionId: c.collection,
@@ -80,7 +80,7 @@ export function useLibrary(context: Context, onError: (message: string) => void)
     }
     setDetailLoading(true);
     try {
-      const result = await window.clivo.call<CaptureDetail>('capture.get', { id: selected });
+      const result = await window.melie.call<CaptureDetail>('capture.get', { id: selected });
       if (id === sequence.current.detail && latest.current.selected === selected) setDetail(result);
     } catch (e) {
       if (id === sequence.current.detail) errors.current((e as Error).message);
@@ -93,7 +93,7 @@ export function useLibrary(context: Context, onError: (message: string) => void)
     const id = ++sequence.current.exports;
     setExportsLoading(true);
     try {
-      const result = await window.clivo.call<Page<ExportSummary>>('export.list', {
+      const result = await window.melie.call<Page<ExportSummary>>('export.list', {
         cursor,
         limit: 40,
       });
@@ -129,7 +129,7 @@ export function useLibrary(context: Context, onError: (message: string) => void)
     let timer: ReturnType<typeof setTimeout> | undefined;
     const domains = new Set<string>();
     let refreshDetail = false;
-    const unsubscribe = window.clivo.onChange((event: ChangeEvent) => {
+    const unsubscribe = window.melie.onChange((event: ChangeEvent) => {
       domains.add(event.domain);
       if (!event.captureId || event.captureId === latest.current.selected) refreshDetail = true;
       clearTimeout(timer);

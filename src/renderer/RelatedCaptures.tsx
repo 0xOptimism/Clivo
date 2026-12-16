@@ -14,7 +14,7 @@ export function RelatedCaptures({
   const [version, setVersion] = useState(0);
   useEffect(
     () =>
-      window.clivo.onChange(({ domain }) => {
+      window.melie.onChange(({ domain }) => {
         if (domain === 'library' || domain === 'all') setVersion((v) => v + 1);
       }),
     [],
@@ -24,7 +24,7 @@ export function RelatedCaptures({
     // Let rapid selections and bursts of incoming captures settle before querying.
     const timer = setTimeout(async () => {
       try {
-        const result = await window.clivo.call<RelatedCapture[]>('capture.related', {
+        const result = await window.melie.call<RelatedCapture[]>('capture.related', {
           id: captureId,
         });
         if (current) setMatches(result);

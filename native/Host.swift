@@ -7,7 +7,7 @@ func readExactly(_ count: Int) throws -> Data {
   var result = Data()
   while result.count < count {
     let data = FileHandle.standardInput.readData(ofLength: count - result.count)
-    if data.isEmpty { throw NSError(domain: "Clivo", code: 1) }
+    if data.isEmpty { throw NSError(domain: "Melie", code: 1) }
     result.append(data)
   }
   return result
@@ -52,8 +52,8 @@ func wakeApplication(testMode: Bool) -> URL? {
   let environment = ProcessInfo.processInfo.environment
   let helperDirectory = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
   let configURL =
-    testMode && environment["CLIVO_LAUNCH_CONFIG"] != nil
-    ? URL(fileURLWithPath: environment["CLIVO_LAUNCH_CONFIG"]!)
+    testMode && environment["MELIE_LAUNCH_CONFIG"] != nil
+    ? URL(fileURLWithPath: environment["MELIE_LAUNCH_CONFIG"]!)
     : helperDirectory.appendingPathComponent("launch.json")
   guard let data = try? Data(contentsOf: configURL),
     let config = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
@@ -73,11 +73,11 @@ func wakeApplication(testMode: Bool) -> URL? {
   close(lockFd)
   let options = NSWorkspace.OpenConfiguration()
   options.activates = false
-  options.arguments = ["--clivo-background"]
+  options.arguments = ["--melie-background"]
   if testMode {
     guard let directory = config["testDataDir"] as? String else { return lock }
     options.createsNewApplicationInstance = true
-    options.environment = ["CLIVO_DATA_DIR": directory]
+    options.environment = ["MELIE_DATA_DIR": directory]
   }
   NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: path), configuration: options) {
     _, _ in
@@ -88,7 +88,7 @@ do {
   guard CommandLine.arguments.count > 1,
     CommandLine.arguments[1] == "chrome-extension://__EXTENSION_ID__/"
   else {
-    fail("The extension is not authorized for this Clivo bridge.")
+    fail("The extension is not authorized for this Melie bridge.")
     exit(1)
   }
   let header = try readExactly(4)
@@ -106,7 +106,7 @@ do {
     fail("This operation is not available to the browser.")
     exit(0)
   }
-  let testMode = ProcessInfo.processInfo.environment["CLIVO_TEST_MODE"] == "1"
+  let testMode = ProcessInfo.processInfo.environment["MELIE_TEST_MODE"] == "1"
   let suffix = testMode ? "-test" : ""
   let path = NSTemporaryDirectory() + "clivo-\(getuid())\(suffix).sock"
   var connection = connectSocket(path)
@@ -122,7 +122,7 @@ do {
     }
   }
   guard let fd = connection else {
-    fail("Saved in browser — waiting for Clivo. Open the app or repair its bridge, then retry.")
+    fail("Saved in browser — waiting for Melie. Open the app or repair its bridge, then retry.")
     exit(0)
   }
   defer { close(fd) }
@@ -150,7 +150,7 @@ do {
     if response.contains(10) { break }
   }
   guard let newline = response.firstIndex(of: 10), response.count <= maximum else {
-    fail("Clivo did not confirm saving. Retry with the same capture.")
+    fail("Melie did not confirm saving. Retry with the same capture.")
     exit(0)
   }
   reply(response.subdata(in: 0..<newline))

@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import { z } from 'zod';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { libraryPath } from '../src/libraryPath';
 import { Store, digest } from '../src/store';
 import { deliver, exportPayload, notionId, NotionError } from '../src/notion';
 import { captureSchema, socialIdentity, type NotionConfig } from '../src/shared';
@@ -28,7 +29,7 @@ const config: NotionConfig = {
   mapping: { title: 'title', exportId: 'export' },
 };
 async function fixture(fn: (s: Store, file: string) => Promise<void> | void) {
-  const dir = mkdtempSync(join(tmpdir(), 'clivo-unit-'));
+  const dir = mkdtempSync(join(tmpdir(), 'melie-unit-'));
   const file = join(dir, 'library.sqlite');
   let s: Store | undefined;
   try {
@@ -39,6 +40,34 @@ async function fixture(fn: (s: Store, file: string) => Promise<void> | void) {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+test('profile selection reuses existing databases and never escapes a test directory', () => {
+  const root = mkdtempSync(join(tmpdir(), 'melie-profile-'));
+  try {
+    const current = join(root, 'Melie', 'melie.sqlite');
+    const previous = join(root, 'Clivo', 'clivo.sqlite');
+    assert.equal(libraryPath(root), current);
+    mkdirSync(join(root, 'Clivo'));
+    writeFileSync(previous, '');
+    assert.equal(libraryPath(root), previous);
+    const isolated = join(root, 'scratch');
+    assert.equal(libraryPath(root, isolated), join(isolated, 'melie.sqlite'));
+    mkdirSync(isolated);
+    writeFileSync(join(isolated, 'clivo.sqlite'), '');
+    assert.equal(libraryPath(root, isolated), join(isolated, 'clivo.sqlite'));
+    mkdirSync(join(root, 'Melie'));
+    writeFileSync(current, '');
+    assert.equal(libraryPath(root), current);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+test('a legacy portable library can be restored and exported as Melie', () =>
+  fixture((s) => {
+    const data = s.portable();
+    assert.equal(data.format, 'melie-library');
+    s.restore({ ...data, format: 'clivo-library' });
+    assert.equal(s.portable().format, 'melie-library');
+  }));
 test('captures survive reopening; a repeated ID is durable and a conflicting payload is rejected', () =>
   fixture((s, file) => {
     const c = sample();
@@ -214,7 +243,7 @@ test('portable restore retains IDs, history and FTS; malformed restore rolls bac
     s.flag(c.id, 'starred', true);
     s.enqueue(c.id, 1, config);
     const data = s.portable();
-    const dir = mkdtempSync(join(tmpdir(), 'clivo-restore-'));
+    const dir = mkdtempSync(join(tmpdir(), 'melie-restore-'));
     const restored = new Store(join(dir, 'restore.sqlite'));
     try {
       restored.restore(data);
@@ -339,7 +368,7 @@ test('a malformed restore rolls back all imported captures', () =>
   fixture((s) => {
     const c = sample();
     const data = {
-      format: 'clivo-library',
+      format: 'melie-library',
       version: 1,
       collections: [],
       captures: [
@@ -363,7 +392,7 @@ test('Notion chunking preserves emoji at a 2,000-character boundary', () =>
 test('a live SQLite backup reopens with the same source and note', () =>
   fixture(async (s) => {
     const c = s.create(sample()).capture;
-    const dir = mkdtempSync(join(tmpdir(), 'clivo-backup-'));
+    const dir = mkdtempSync(join(tmpdir(), 'melie-backup-'));
     const target = join(dir, 'backup.sqlite');
     try {
       await s.db.backup(target);
@@ -466,7 +495,7 @@ test('export history is paged and never exposes immutable snapshot bodies', () =
     assert(s.nextQueued());
   }));
 test('the worker owns SQLite, commits mutations and drains accepted requests on close', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'clivo-worker-'));
+  const dir = mkdtempSync(join(tmpdir(), 'melie-worker-'));
   const file = join(dir, 'library.sqlite');
   const workerFile = join(__dirname, '../dist/db-worker.cjs');
   const database = createDatabaseService(file, workerFile);
@@ -500,7 +529,7 @@ test('the worker owns SQLite, commits mutations and drains accepted requests on 
   }
 });
 test('worker migration backs up legacy libraries and rebuilds mismatched FTS row IDs without changing sources', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'clivo-migration-'));
+  const dir = mkdtempSync(join(tmpdir(), 'melie-migration-'));
   const file = join(dir, 'library.sqlite');
   const legacy = new Store(file);
   const first = legacy.create(sample()).capture;
@@ -707,7 +736,7 @@ test('portable exports preserve social provenance and do not export browser edit
     const data = s.portable();
     assert.equal(data.captures[0].source?.author, '@builder');
     assert(!('browser_receipts' in data));
-    const dir = mkdtempSync(join(tmpdir(), 'clivo-social-restore-'));
+    const dir = mkdtempSync(join(tmpdir(), 'melie-social-restore-'));
     const restored = new Store(join(dir, 'library.sqlite'));
     try {
       restored.restore(data);
@@ -720,7 +749,7 @@ test('portable exports preserve social provenance and do not export browser edit
     }
   }));
 test('v2 libraries migrate with unchanged source fields, IDs, legacy hashes and snapshots', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'clivo-v2-'));
+  const dir = mkdtempSync(join(tmpdir(), 'melie-v2-'));
   const file = join(dir, 'library.sqlite');
   const old = new Store(file);
   const input = sample();

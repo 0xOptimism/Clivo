@@ -2,62 +2,133 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8">
-    <title>Clivo capture</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Melie · Web clipper</title>
     <link rel="stylesheet" href="popup.css">
   </head>
   <body>
     <header>
-      <strong class="brand"><img src="icons/48.png" width="28" height="28" alt="">Clivo</strong
-      ><button id="open" class="link" type="button">Open library ↗</button>
+      <picture class="brand">
+        <source media="(prefers-color-scheme: dark)" srcset="brand/melie-night.svg">
+        <img src="brand/melie-color.svg" width="95" height="24" alt="Melie">
+      </picture>
+      <button id="open" class="link" type="button">
+        Open library <span aria-hidden="true">↗</span>
+      </button>
     </header>
-    <nav>
-      <button id="tab-capture" class="tab active" type="button">Capture</button
-      ><button id="tab-recent" class="tab" type="button">Recent captures</button>
+    <nav aria-label="Browser captures">
+      <button id="tab-capture" type="button" aria-controls="capture" aria-pressed="true">
+        Capture
+      </button>
+      <button id="tab-recent" type="button" aria-controls="recent" aria-pressed="false">
+        Recent captures
+      </button>
     </nav>
-    <form id="capture">
-      <label>Title<input id="title" maxlength="500" required></label>
-      <p id="source"></p>
-      <label
-        >Exact passage<textarea
-          id="excerpt"
-          rows="4"
-          maxlength="20000"
-          placeholder="Leave empty to save just the link"
-        ></textarea></label
-      >
-      <details>
-        <summary>Add a note or choose a collection</summary>
-        <label>Why I saved this<textarea id="note" rows="3" maxlength="5000"></textarea></label
-        ><label
-          >Collection<select id="collection">
-            <option value="">Inbox</option>
-          </select></label
+    <main>
+      <form id="capture">
+        <label for="title">Title</label>
+        <input
+          id="title"
+          maxlength="500"
+          required
+          autocomplete="off"
+          dir="auto"
+          aria-describedby="source"
         >
-      </details>
-      <button id="save" type="submit">Save capture</button>
-    </form>
-    <section id="recent" hidden>
-      <div id="recent-list"></div>
-      <form id="editor" hidden>
-        <h2 id="edit-title" dir="auto">Edit capture</h2>
-        <label>Your note<textarea id="edit-note" maxlength="5000" rows="4"></textarea></label
-        ><label
-          >Collection<select id="edit-collection">
-            <option value="">Inbox</option>
-          </select></label
-        ><button id="edit-save" type="submit">Save note</button
-        ><button id="edit-cancel" class="secondary" type="button">Cancel</button>
+        <div class="location">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9" />
+            <ellipse cx="12" cy="12" rx="4" ry="9" />
+            <path d="M3 12h18" />
+          </svg>
+          <span id="source" dir="ltr"></span>
+        </div>
+        <label for="excerpt">Exact passage</label>
+        <textarea
+          id="excerpt"
+          rows="3"
+          maxlength="20000"
+          dir="auto"
+          placeholder="Leave empty to save just the link"
+        ></textarea>
+        <details id="extras" name="options">
+          <summary>
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M13 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+              <path d="m17 4 3 3M9 15l4-1L22 5l-3-3-9 9Z" />
+            </svg>
+            <span>Add a note or choose a collection</span>
+          </summary>
+          <label for="note">Why I saved this</label>
+          <textarea
+            id="note"
+            rows="2"
+            maxlength="5000"
+            placeholder="What caught your eye?"
+            dir="auto"
+          ></textarea>
+          <div class="collection-field">
+            <label for="collection">Collection</label>
+            <select id="collection">
+              <option value="">Inbox</option>
+            </select>
+          </div>
+        </details>
+        <div class="actions">
+          <button id="save" type="submit" class="primary" disabled>
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4-7 4Z" />
+            </svg>
+            <span>Save capture</span>
+          </button>
+        </div>
       </form>
-    </section>
-    <div id="status" role="status"></div>
-    <button id="retry" class="secondary" type="button">Retry waiting captures</button>
-    <section class="quick">
-      <h2>Buttons on posts</h2>
-      <div class="site-buttons">
-        <button id="enable-x" class="secondary" type="button">Enable X buttons</button
-        ><button id="enable-reddit" class="secondary" type="button">Enable Reddit buttons</button>
-      </div>
-    </section>
+      <section id="recent" aria-label="Recent captures" hidden>
+        <div id="recent-list"></div>
+        <div id="empty" hidden>
+          <img src="brand/meadow.webp" width="212" height="130" alt="Melie reading among daisies.">
+          <h1>Nothing saved <em>yet.</em></h1>
+          <p>Passages and links you save in this browser will appear here.</p>
+        </div>
+        <form id="editor" hidden>
+          <h1 id="edit-title" dir="auto">Edit capture</h1>
+          <p>The original stays unchanged.</p>
+          <label for="edit-note">Your note</label>
+          <textarea
+            id="edit-note"
+            maxlength="5000"
+            rows="4"
+            dir="auto"
+            placeholder="What caught your eye?"
+          ></textarea>
+          <label for="edit-collection">Collection</label>
+          <select id="edit-collection">
+            <option value="">Inbox</option>
+          </select>
+          <div class="actions">
+            <button id="edit-cancel" class="secondary" type="button">Cancel</button>
+            <button id="edit-save" class="primary" type="submit">Save note</button>
+          </div>
+        </form>
+      </section>
+    </main>
+    <div id="status" role="status" aria-atomic="true"></div>
+    <footer>
+      <details id="sites" name="options">
+        <summary>Buttons on posts</summary>
+        <p>Allow Melie to read posts and show a save button on the sites you choose.</p>
+        <div class="site-buttons">
+          <button id="enable-x" class="secondary" type="button" disabled>Enable X buttons</button>
+          <button id="enable-reddit" class="secondary" type="button" disabled>
+            Enable Reddit buttons
+          </button>
+        </div>
+      </details>
+      <button id="retry" type="button">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6" /></svg>
+        Retry waiting captures
+      </button>
+    </footer>
     <script src="popup.js"></script>
   </body>
 </html>

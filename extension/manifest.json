@@ -1,13 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "Clivo",
+  "name": "Melie",
   "version": "0.2.0",
-  "description": "Save selected text, links and notes to your Clivo library on this Mac.",
+  "description": "Save selected text, links and notes to your local library on this Mac.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAquwwfoCP7CJJh/vPH0OVbLdDvcH7DMMvkTqx1XQ5cxCIZxppm3cr217YImIja0DFqYeUD4UQfXfjm+MP+aHpOcDY07sFu1XQV7B0KxmFocO7btpzU/blkgLm4Oq83cu5813Z2LCOtOoZbZjcw7stywNri10oiCBE+SRfEdFMk+aqVJ4kSvUUQANK423926SwIUWG5eb/tJzClgEikoztkDB2NMD/lkUsMZHh6Mm5qRaWLfWss6qROl0LqKCKuIj+0zn7UEDZzAf/RAxD9BpbTbTlqQlEDPXkHllm/h0GFYdjAkLIRUjs5eYMU2oTh0wOUwEz73DMBK91vH2ksFp1cQIDAQAB",
   "permissions": ["activeTab", "scripting", "nativeMessaging", "storage", "contextMenus", "alarms"],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Save to Clivo",
+    "default_title": "Save to Melie",
     "default_icon": {
       "16": "icons/16.png",
       "32": "icons/32.png",

@@ -7,7 +7,7 @@ import { createDatabaseService } from '../src/db-client';
 import { seed } from './fixture';
 
 async function run() {
-  const directory = mkdtempSync(join(tmpdir(), 'clivo-performance-'));
+  const directory = mkdtempSync(join(tmpdir(), 'melie-performance-'));
   const file = join(directory, 'library.sqlite');
   const fixture = seed(file);
   const store = new Store(file);

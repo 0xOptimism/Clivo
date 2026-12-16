@@ -29,7 +29,7 @@ import { FirstCapture, ReaderWelcome } from './Welcome';
 import { isLibraryView, type View, type SourceKind } from './libraryTypes';
 import { useLibrary } from './useLibrary';
 import './style.css';
-const api = window.clivo;
+const api = window.melie;
 function App() {
   const [view, setView] = useState<View>('all');
   const [collection, setCollection] = useState<string | null>(null);

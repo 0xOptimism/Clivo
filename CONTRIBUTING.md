@@ -1,11 +1,11 @@
-# Contributing to Clivo
+# Contributing to Melie
 
-Thanks for helping improve Clivo. Whether you’re sharing an idea or opening your first pull request, you’re welcome here.
+Thanks for helping improve Melie. Whether you’re sharing an idea or opening your first pull request, you’re welcome here.
 
 ## Ways to contribute
 
-- [Suggest a feature](https://github.com/0xOptimism/Clivo/issues/new?template=feature.yml). Tell us what you’re trying to do and how the change would help. A short example is enough to start a discussion.
-- [Report a bug](https://github.com/0xOptimism/Clivo/issues/new?template=bug.yml). Include the steps to reproduce it, what you expected, and what happened. Use fictional passages and URLs.
+- [Suggest a feature](https://github.com/0xOptimism/Melie/issues/new?template=feature.yml). Tell us what you’re trying to do and how the change would help. A short example is enough to start a discussion.
+- [Report a bug](https://github.com/0xOptimism/Melie/issues/new?template=bug.yml). Include the steps to reproduce it, what you expected, and what happened. Use fictional passages and URLs.
 - **Improve the documentation.** If a step in the [user guide](docs/guide.md) was hard to follow, tell us where you got stuck or suggest clearer wording.
 - **Contribute code or tests.** A fix for a search problem or a test for a browser layout we missed is a good place to start. For larger changes, open an issue first so we can agree on the behavior before you begin.
 
@@ -13,7 +13,7 @@ Thanks for helping improve Clivo. Whether you’re sharing an idea or opening yo
 
 Anyone can take on an unassigned task on the [Rewind board](https://github.com/users/0xOptimism/projects/2/views/1). Check the issue for prerequisites, recent comments and linked pull requests. If nobody is working on it, leave a comment with your plan so a maintainer can assign it to you.
 
-Look for `good first issue` if you’re new to Clivo. For example, you can [write a sample article](https://github.com/0xOptimism/Clivo/issues/13) with a text editor and a browser or [prepare comparison examples](https://github.com/0xOptimism/Clivo/issues/14) with Node.js. Both tasks include their own checks and need no Mac or Clivo build.
+Look for `good first issue` if you’re new to Melie. For example, you can [write a sample article](https://github.com/0xOptimism/Melie/issues/13) with a text editor and a browser or [prepare comparison examples](https://github.com/0xOptimism/Melie/issues/14) with Node.js. Both tasks include their own checks and need no Mac or Melie build.
 
 The `help wanted` label also covers larger tasks. Difficulty estimates how much of the code you’ll need to understand. Priority reflects the planned order of work, starting with offline reading, followed by version comparisons and optional images.
 
@@ -24,7 +24,7 @@ In your pull request, use the number of the task you completed, for example `Clo
 Follow the [installation instructions](README.md#try-it-locally) on an Apple Silicon Mac. After installing dependencies and rebuilding SQLite, start a development session with a temporary library.
 
 ```sh
-CLIVO_DATA_DIR="$(mktemp -d)" npm start
+MELIE_DATA_DIR="$(mktemp -d)" npm start
 ```
 
 This instance uses a test socket and disables installation of the personal browser bridge. Quit it with ⌘Q before running integration tests. Run one GUI test at a time because they share that socket.
@@ -40,7 +40,7 @@ This instance uses a test socket and disables installation of the personal brows
 | The extension popup or permissions | [extension/](extension/) |
 | Notion delivery | [notion.ts](src/notion.ts), [tests.ts](tests/tests.ts) |
 
-Edit browser scripts in `src/extension/`. The build writes their bundles, icons, and shared color tokens into `extension/`. Reload the unpacked extension after rebuilding.
+Edit the popup and toolbar icons in `extension/` and the background and social scripts in `src/extension/`. The build writes the bundles into `extension/` and copies the shared colors, fonts, and artwork there. Reload the unpacked extension after rebuilding.
 
 ## How a capture travels
 
@@ -64,11 +64,14 @@ This runs formatting checks, lint, TypeScript, the build, and the core tests. Us
 | Desktop or native messaging | `npm run test:ui` |
 | Search, selection, or paging | `npm run test:pagination` |
 | Query or export performance | `npm run test:performance` with 10,000 synthetic captures and 1,000 export records |
-| Browser queue or popup | `npm run test:browser` |
+| Popup layout and states | `npm run build && npm run test:popup` |
+| Browser queue and native delivery | `npm run test:browser` |
 | X or Reddit layouts | `npm run test:social` |
 | Packaging or background launch | `npm run package`, then `npm run test:ui -- --packaged` and `npm run test:cold-wake` |
 
-Browser tests require Brave in `/Applications`. They use a temporary profile, synthetic pages, and uniquely named native host registrations that are removed on exit. Run them outside personal capture sessions. The social test grants permissions only to its temporary extension copy. Test reports and screenshots stay in the ignored `screenshots/` directory.
+The popup tests use headless Chrome with simulated browser APIs. To run them in Brave, use `POPUP_BROWSER="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser" npm run test:popup`.
+
+The native browser and social tests require Brave in `/Applications`. They use a temporary profile, synthetic pages, and uniquely named native host registrations that are removed on exit. Run them outside personal capture sessions. The social test grants permissions only to its temporary extension copy. Test reports and screenshots stay in the ignored `screenshots/` directory.
 
 ## Open a pull request
 

@@ -12,13 +12,14 @@ import {
   Tray,
   nativeImage,
 } from 'electron';
-import { join, resolve, sep } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { mkdir, writeFile, chmod, unlink, copyFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import { z } from 'zod';
+import { libraryPath } from './libraryPath';
 import { createDatabaseService, type DatabaseService } from './db-client';
 import { requester, resolveDestination, inspectSource, deliver } from './notion';
 import {
@@ -31,15 +32,20 @@ import {
   type ChangeEvent,
 } from './shared';
 
-declare const CLIVO_EXTENSION_ID: string;
+declare const MELIE_EXTENSION_ID: string;
 
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'clivo', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  { scheme: 'melie', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
-app.setName('Clivo');
-if (process.env.CLIVO_DATA_DIR) app.setPath('userData', resolve(process.env.CLIVO_DATA_DIR));
-const isolated = !!process.env.CLIVO_DATA_DIR;
-const backgroundLaunch = process.argv.includes('--clivo-background');
+app.setName('Melie');
+const override = process.env.MELIE_DATA_DIR || process.env.CLIVO_DATA_DIR;
+const database = libraryPath(app.getPath('appData'), override);
+app.setPath('userData', dirname(database));
+const isolated = !!override;
+// An already-installed helper can still request a quiet launch with the original flag.
+const isBackground = (argv: string[]) =>
+  argv.includes('--melie-background') || argv.includes('--clivo-background');
+const backgroundLaunch = isBackground(process.argv);
 const socketPath = join(
   tmpdir(),
   `clivo-${process.getuid?.() ?? 'user'}${isolated ? '-test' : ''}.sock`,
@@ -57,7 +63,7 @@ const hostFile = join(
   HOST_NAME + '.json',
 );
 const changed = (event: ChangeEvent = { domain: 'all' }) =>
-  win && !win.isDestroyed() && win.webContents.send('clivo:changed', event);
+  win && !win.isDestroyed() && win.webContents.send('melie:changed', event);
 async function secret() {
   const value = await store.get('notionSecret', '');
   if (!value) throw new Error('Connect Notion first.');
@@ -134,7 +140,7 @@ async function call(operation: string, payload: Record<string, unknown> = {}) {
       return true;
     }
     case 'reveal.data':
-      shell.showItemInFolder(join(app.getPath('userData'), 'clivo.sqlite'));
+      shell.showItemInFolder(database);
       return true;
     case 'reveal.extension':
       shell.showItemInFolder(join(extensionPath, 'manifest.json'));
@@ -219,12 +225,12 @@ async function call(operation: string, payload: Record<string, unknown> = {}) {
     }
     case 'bridge.install': {
       if (isolated) throw new Error('Bridge installation is disabled in a test library.');
-      const helper = join(root, 'native', 'clivo-host');
+      const helper = join(root, 'native', 'melie-host');
       if (!existsSync(helper))
         throw new Error('Build the native helper before installing the bridge.');
       const dir = join(app.getPath('userData'), 'native');
       await mkdir(dir, { recursive: true, mode: 0o700 });
-      const installed = join(dir, 'clivo-host');
+      const installed = join(dir, 'melie-host');
       await copyFile(helper, installed);
       await chmod(installed, 0o700);
       if (app.isPackaged)
@@ -235,10 +241,10 @@ async function call(operation: string, payload: Record<string, unknown> = {}) {
         );
       const manifest = {
         name: HOST_NAME,
-        description: 'Clivo local capture bridge',
+        description: 'Melie local capture bridge',
         path: installed,
         type: 'stdio',
-        allowed_origins: [`chrome-extension://${CLIVO_EXTENSION_ID}/`],
+        allowed_origins: [`chrome-extension://${MELIE_EXTENSION_ID}/`],
       };
       const dirs = [
         join(homedir(), 'Library/Application Support/Google/Chrome/NativeMessagingHosts'),
@@ -258,8 +264,8 @@ async function call(operation: string, payload: Record<string, unknown> = {}) {
     }
     case 'library.backup': {
       const result = await dialog.showSaveDialog(win!, {
-        title: 'Back up Clivo',
-        defaultPath: 'clivo-backup.sqlite',
+        title: 'Back up Melie',
+        defaultPath: 'melie-backup.sqlite',
         filters: [{ name: 'SQLite backup', extensions: ['sqlite'] }],
       });
       if (result.canceled || !result.filePath) return false;
@@ -268,17 +274,17 @@ async function call(operation: string, payload: Record<string, unknown> = {}) {
     case 'library.export': {
       const result = await dialog.showSaveDialog(win!, {
         title: 'Export your library',
-        defaultPath: 'clivo-library.json',
-        filters: [{ name: 'Clivo library', extensions: ['json'] }],
+        defaultPath: 'melie-library.json',
+        filters: [{ name: 'Melie library', extensions: ['json'] }],
       });
       if (result.canceled || !result.filePath) return false;
       return store.exportFile(result.filePath);
     }
     case 'library.restore': {
       const result = await dialog.showOpenDialog(win!, {
-        title: 'Restore an exported Clivo library into this empty library',
+        title: 'Restore an exported Melie library into this empty library',
         properties: ['openFile'],
-        filters: [{ name: 'Clivo library', extensions: ['json'] }],
+        filters: [{ name: 'Melie library', extensions: ['json'] }],
       });
       if (result.canceled) return false;
       await store.restoreFile(result.filePaths[0]);
@@ -286,7 +292,7 @@ async function call(operation: string, payload: Record<string, unknown> = {}) {
       return true;
     }
     default:
-      throw new Error('Unknown Clivo operation.');
+      throw new Error('Unknown Melie operation.');
   }
 }
 function createWindow() {
@@ -297,7 +303,7 @@ function createWindow() {
     return;
   }
   win = new BrowserWindow({
-    title: 'Clivo',
+    title: 'Melie',
     width: 1380,
     height: 900,
     minWidth: 880,
@@ -336,7 +342,7 @@ function createWindow() {
   win.on('closed', () => {
     win = null;
   });
-  void win.loadURL('clivo://app/index.html');
+  void win.loadURL('melie://app/index.html');
 }
 async function startSocket() {
   // app.requestSingleInstanceLock guards this user's endpoint before removing a stale socket.
@@ -359,7 +365,7 @@ async function startSocket() {
       handled = true;
       try {
         const p = JSON.parse(buffer.subarray(0, end).toString());
-        if (p.version !== 1) throw new Error('Update the Clivo extension.');
+        if (p.version !== 1) throw new Error('Update the Melie extension.');
         let data: unknown;
         let captureId: string | undefined;
         if (p.operation === 'capture') {
@@ -409,7 +415,7 @@ async function startSocket() {
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', (_event, argv) => {
-    if (!argv.includes('--clivo-background')) createWindow();
+    if (!isBackground(argv)) createWindow();
   });
   app.on('before-quit', () => {
     quitting = true;
@@ -418,11 +424,11 @@ else {
     .whenReady()
     .then(async () => {
       await mkdir(app.getPath('userData'), { recursive: true, mode: 0o700 });
-      store = createDatabaseService(join(app.getPath('userData'), 'clivo.sqlite'));
+      store = createDatabaseService(database);
       await store.ready;
       nativeTheme.themeSource = await store.get('theme', 'system');
       const renderRoot = resolve(root, 'dist/renderer');
-      protocol.handle('clivo', (request) => {
+      protocol.handle('melie', (request) => {
         const u = new URL(request.url);
         const relative = decodeURIComponent(u.pathname).replace(/^\//, '') || 'index.html';
         const file = resolve(renderRoot, relative);
@@ -430,7 +436,7 @@ else {
           return new Response('Not found', { status: 404 });
         return net.fetch(pathToFileURL(file).toString());
       });
-      ipcMain.handle('clivo:call', async (event, operation, payload) => {
+      ipcMain.handle('melie:call', async (event, operation, payload) => {
         if (
           !win ||
           event.sender !== win.webContents ||
@@ -456,7 +462,7 @@ else {
       Menu.setApplicationMenu(
         Menu.buildFromTemplate([
           {
-            label: 'Clivo',
+            label: 'Melie',
             submenu: [
               { role: 'about' },
               { type: 'separator' },
@@ -465,7 +471,7 @@ else {
                 accelerator: 'CmdOrCtrl+,',
                 click: () => {
                   createWindow();
-                  win?.webContents.send('clivo:navigate', 'settings');
+                  win?.webContents.send('melie:navigate', 'settings');
                 },
               },
               { type: 'separator' },
@@ -481,14 +487,14 @@ else {
         ]),
       );
       const brand = join(__dirname, 'renderer', 'brand');
-      const icon = nativeImage.createFromPath(join(brand, 'tray.png'));
+      const icon = nativeImage.createFromPath(join(brand, 'mark.png'));
       tray = new Tray(icon.resize({ width: 18, height: 18 }));
       if (!app.isPackaged) app.dock?.setIcon(join(brand, 'icon.png'));
-      tray.setToolTip('Clivo');
+      tray.setToolTip('Melie');
       tray.setContextMenu(
         Menu.buildFromTemplate([
-          { label: 'Open Clivo', click: createWindow },
-          { label: 'Quit Clivo', click: () => app.quit() },
+          { label: 'Open Melie', click: createWindow },
+          { label: 'Quit Melie', click: () => app.quit() },
         ]),
       );
       await startSocket();
@@ -509,7 +515,7 @@ else {
       });
     })
     .catch((error) => {
-      dialog.showErrorBox('Clivo could not start', error.message);
+      dialog.showErrorBox('Melie could not start', error.message);
       app.quit();
     });
 }

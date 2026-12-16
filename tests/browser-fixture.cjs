@@ -18,7 +18,7 @@ function browserFixture(directory, { social = false } = {}) {
     fs.writeFileSync(manifestPath, JSON.stringify(manifest));
   }
   const id = require('../scripts/extension-id.cjs');
-  const name = 'com.clivo.test_' + randomBytes(12).toString('hex');
+  const name = 'com.melie.test_' + randomBytes(12).toString('hex');
   const background = join(extension, 'background.js');
   const script = fs.readFileSync(background, 'utf8');
   assert.equal(
@@ -28,15 +28,15 @@ function browserFixture(directory, { social = false } = {}) {
   );
   fs.writeFileSync(background, script.replace('com.clivo.capture', name));
   const launcher = join(directory, 'test-host');
-  fs.copyFileSync(join(root, 'native', 'clivo-host'), join(directory, 'clivo-host'));
+  fs.copyFileSync(join(root, 'native', 'melie-host'), join(directory, 'melie-host'));
   fs.writeFileSync(
     launcher,
-    '#!/bin/sh\nexport CLIVO_TEST_MODE=1\nexec "${0%/*}/clivo-host" "$@"\n',
+    '#!/bin/sh\nexport MELIE_TEST_MODE=1\nexec "${0%/*}/melie-host" "$@"\n',
     { mode: 0o700 },
   );
   const native = {
     name,
-    description: 'Clivo browser fixture',
+    description: 'Melie browser fixture',
     type: 'stdio',
     path: launcher,
     allowed_origins: [`chrome-extension://${id}/`],
