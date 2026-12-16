@@ -1,39 +1,95 @@
 :host {
-  font-family:
-    -apple-system,
-    BlinkMacSystemFont,
-    Segoe UI,
-    sans-serif;
-  font-size: 12px;
-  line-height: 1.4;
-  color: #e0e9de;
+  all: initial;
 }
-button {
-  font: inherit;
+:host([data-melie-post]) {
+  display: inline-flex;
+  position: relative;
+  vertical-align: middle;
+  align-items: center;
+  margin: 2px 6px;
+}
+* {
+  box-sizing: border-box;
+}
+button.melie {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  font:
+    600 12px / 18px -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  color: var(--text);
+  background: var(--bg);
   cursor: pointer;
-  border: 1px solid #63816b;
-  border-radius: 6px;
-  background: #213229;
-  color: #e0efde;
-  padding: 5px 10px;
   white-space: nowrap;
 }
-button:hover {
-  background: #324f3c;
+button:disabled {
+  cursor: default;
 }
 button:focus-visible {
-  outline: 2px solid #abd4ad;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-button:disabled {
-  opacity: 0.6;
+button.melie::before {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: var(--bookmark) center / contain no-repeat;
+}
+button[data-state="saving"] {
   cursor: wait;
+  color: var(--muted);
 }
-.success {
-  color: #aff0c7;
-  border-color: #416b54;
+button:is([data-state="saved"], [data-state="popupBlocked"], [data-state="existing"]) {
+  color: var(--success);
+  background: var(--success-bg);
+  border-color: color-mix(in srgb, var(--success) 32%, var(--success-bg));
 }
-.waiting {
-  color: #f1d7a5;
-  border-color: #8d794e;
+button:is([data-state="queued"], [data-state="partial"]) {
+  background: color-mix(in srgb, var(--marigold) 16%, var(--bg));
+  border-color: color-mix(in srgb, var(--marigold) 65%, var(--bg));
+}
+button:is([data-state="error"], [data-state="oversized"]) {
+  color: var(--error);
+  border-color: currentColor;
+}
+button.melie:enabled:hover {
+  border-color: currentColor;
+}
+button.melie[data-state="new"]:hover {
+  color: var(--accent);
+  background: var(--selection);
+  border-color: var(--selection-line);
+}
+
+@media (max-width: 520px) {
+  :host([data-melie-post]) {
+    margin-inline: 2px;
+  }
+  button.melie {
+    gap: 3px;
+    padding-inline: 5px 7px;
+    font-size: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button {
+    transition: transform 140ms ease-out;
+  }
+  button:enabled:active {
+    transform: scale(0.96);
+  }
+  button.melie::before {
+    transition: transform 160ms ease-out;
+  }
+  button.melie:enabled:hover::before {
+    transform: translateY(-1px) rotate(-8deg);
+  }
 }

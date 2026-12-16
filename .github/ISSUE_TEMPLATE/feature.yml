@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest a new feature or an improvement to Clivo.
+description: Suggest a new feature or an improvement to Melie.
 body:
   - type: markdown
     attributes:
@@ -16,5 +16,5 @@ body:
   - type: textarea
     id: suggestion
     attributes:
-      label: How could Clivo help?
+      label: How could Melie help?
       description: If you have a particular change in mind, describe how you’d use it.

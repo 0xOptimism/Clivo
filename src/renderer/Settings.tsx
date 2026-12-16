@@ -18,12 +18,15 @@ export function SettingsPage({ data, act }: { data: AppState; act: Action }) {
               type="button"
               key={key}
               aria-pressed={data.theme === key}
-              className={'theme-option ' + (data.theme === key ? 'chosen' : '')}
+              className="theme-option"
               onClick={() => void act('theme', { theme: key })}
             >
-              <Icon size={23} />
+              <span className="theme-preview" data-preview={key} aria-hidden="true">
+                Aa
+              </span>
+              <Icon size={16} />
               {label}
-              {data.theme === key && <Check size={13} />}
+              {data.theme === key && <Check size={15} />}
             </button>
           ))}
         </div>
@@ -76,9 +79,9 @@ export function SettingsPage({ data, act }: { data: AppState; act: Action }) {
         </button>
       </section>
       <section className="panel subtle">
-        <h2>Clivo {data.version}</h2>
+        <h2>Melie {data.version}</h2>
         <p>macOS · Apple Silicon</p>
-        <p>Closing the window keeps Clivo available in the menu bar. Use ⌘Q to quit.</p>
+        <p>Closing the window keeps Melie in the menu bar. Press ⌘Q to quit.</p>
         <p className="path-text">{data.dataPath}</p>
       </section>
     </div>

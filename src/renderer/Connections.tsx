@@ -34,7 +34,8 @@ export function Connections({ data, act }: { data: AppState; act: Action }) {
         )?.id;
       setMapping({
         title: find('title') || '',
-        exportId: find('rich_text', 'Clivo export ID') || '',
+        exportId:
+          find('rich_text', 'Melie export ID') || find('rich_text', 'Clivo export ID') || '',
         url: find('url', 'Source URL'),
         date: find('date', 'Captured at'),
         collection: find('rich_text', 'Collection'),
@@ -52,7 +53,7 @@ export function Connections({ data, act }: { data: AppState; act: Action }) {
             <h2>Brave & Chrome</h2>
             <p>Save a passage without leaving your browser.</p>
           </div>
-          <span className={'badge ' + (data.bridgeInstalled ? 'connected' : '')}>
+          <span className={data.bridgeInstalled ? 'badge connected' : 'badge'}>
             {data.bridgeInstalled ? 'Bridge installed' : 'Setup needed'}
           </span>
         </div>
@@ -67,7 +68,7 @@ export function Connections({ data, act }: { data: AppState; act: Action }) {
           <li>
             <span>2</span>
             <div>
-              Choose <strong>Load unpacked</strong> and select the Clivo extension folder.
+              Choose <strong>Load unpacked</strong> and select the Melie extension folder.
               <button
                 type="button"
                 className="text-button"
@@ -79,13 +80,13 @@ export function Connections({ data, act }: { data: AppState; act: Action }) {
           </li>
           <li>
             <span>3</span>
-            <div>Install the local bridge, then pin Clivo in your browser toolbar.</div>
+            <div>Install the local bridge, then pin Melie in your browser toolbar.</div>
           </li>
         </ol>
         <div className="panel-footer">
           <button
             type="button"
-            className="secondary"
+            className={data.bridgeInstalled ? 'secondary' : 'primary'}
             onClick={() =>
               void act(
                 'bridge.install',
@@ -101,12 +102,14 @@ export function Connections({ data, act }: { data: AppState; act: Action }) {
       </section>
       <section className="panel">
         <div className="panel-title">
-          <span className="integration-icon notion-symbol big">N</span>
+          <span className="integration-icon" aria-hidden="true">
+            <span className="notion-symbol">N</span>
+          </span>
           <div>
             <h2>Notion</h2>
             <p>Send the captures you choose to a database.</p>
           </div>
-          <span className={'badge ' + (data.hasToken ? 'connected' : '')}>
+          <span className={data.hasToken ? 'badge connected' : 'badge'}>
             {data.hasToken ? 'Connected' : 'Not connected'}
           </span>
         </div>
@@ -138,7 +141,7 @@ export function Connections({ data, act }: { data: AppState; act: Action }) {
                 Name <small>title · required</small>
               </span>
               <span>
-                Clivo export ID <small>text · required</small>
+                Melie export ID <small>text · required</small>
               </span>
               <span>
                 Source URL <small>url</small>
@@ -222,7 +225,7 @@ export function Connections({ data, act }: { data: AppState; act: Action }) {
                 {(
                   [
                     ['title', 'Page title', 'title'],
-                    ['exportId', 'Clivo export ID', 'rich_text'],
+                    ['exportId', 'Melie export ID', 'rich_text'],
                     ['url', 'Source URL', 'url'],
                     ['date', 'Captured at', 'date'],
                     ['collection', 'Collection', 'rich_text'],

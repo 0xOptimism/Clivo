@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import { z } from 'zod';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { libraryPath } from '../src/libraryPath';
 import { Store, digest } from '../src/store';
 import { deliver, exportPayload, notionId, NotionError } from '../src/notion';
 import { captureSchema, socialIdentity, type NotionConfig } from '../src/shared';
@@ -28,7 +29,7 @@ const config: NotionConfig = {
   mapping: { title: 'title', exportId: 'export' },
 };
 async function fixture(fn: (s: Store, file: string) => Promise<void> | void) {
-  const dir = mkdtempSync(join(tmpdir(), 'clivo-unit-'));
+  const dir = mkdtempSync(join(tmpdir(), 'melie-unit-'));
   const file = join(dir, 'library.sqlite');
   let s: Store | undefined;
   try {
@@ -39,6 +40,34 @@ async function fixture(fn: (s: Store, file: string) => Promise<void> | void) {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+test('profile selection reuses existing databases and never escapes a test directory', () => {
+  const root = mkdtempSync(join(tmpdir(), 'melie-profile-'));
+  try {
+    const current = join(root, 'Melie', 'melie.sqlite');
+    const previous = join(root, 'Clivo', 'clivo.sqlite');
+    assert.equal(libraryPath(root), current);
+    mkdirSync(join(root, 'Clivo'));
+    writeFileSync(previous, '');
+    assert.equal(libraryPath(root), previous);
+    const isolated = join(root, 'scratch');
+    assert.equal(libraryPath(root, isolated), join(isolated, 'melie.sqlite'));
+    mkdirSync(isolated);
+    writeFileSync(join(isolated, 'clivo.sqlite'), '');
+    assert.equal(libraryPath(root, isolated), join(isolated, 'clivo.sqlite'));
+    mkdirSync(join(root, 'Melie'));
+    writeFileSync(current, '');
+    assert.equal(libraryPath(root), current);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+test('a legacy portable library can be restored and exported as Melie', () =>
+  fixture((s) => {
+    const data = s.portable();
+    assert.equal(data.format, 'melie-library');
+    s.restore({ ...data, format: 'clivo-library' });
+    assert.equal(s.portable().format, 'melie-library');
+  }));
 test('captures survive reopening; a repeated ID is durable and a conflicting payload is rejected', () =>
   fixture((s, file) => {
     const c = sample();
@@ -75,6 +104,129 @@ test('full text search supports accents, note updates and punctuation without SQ
     assert.doesNotThrow(() => s.capturePage({ query: '" OR 1=1 --' }));
     assert.equal(s.capturePage({ query: 'nonexistent' }).total, 0);
   }));
+test('related captures rank shared words across collections and return only short explanations', () =>
+  fixture((s) => {
+    const save = (title: string, excerpt = '', note = '', collectionId: string | null = null) =>
+      s.create({ ...sample(), title, excerpt, note, collectionId }).capture;
+    const current = save(
+      'Wildflower survey',
+      'Butterflies visit the meadow.',
+      'Pollen near the café',
+    );
+    const best = save(
+      'Habitat',
+      'Meadow pollen at a cafe.',
+      'Butterflies',
+      s.addCollection('Travel'),
+    );
+    save('Butterflies');
+    save('Fieldwork', 'A meadow');
+    save('Routes', '', 'Pollen');
+    const related = s.relatedCaptures(current.id);
+    assert.equal(related.length, 3);
+    assert(!related.some((match) => match.id === current.id));
+    assert.deepEqual(related[0], {
+      id: best.id,
+      title: best.title,
+      domain: best.domain,
+      createdAt: best.createdAt,
+      terms: ['café', 'Pollen', 'Butterflies'],
+    });
+    assert.deepEqual(s.relatedCaptures(current.id), related);
+    assert(!('related' in s.capturePage().items[0]));
+    assert(!('related' in s.portable().captures[0]));
+  }));
+test('a shared phrase outranks scattered words and appears only once in the explanation', () =>
+  fixture((s) => {
+    const save = (title: string) => s.create({ ...sample(), title, excerpt: '', note: '' }).capture;
+    const current = save('Coral reefs');
+    const exact = save('Mapping coral reefs');
+    const loose = save('Reefs formed by coral');
+    const related = s.relatedCaptures(current.id);
+    assert.deepEqual(
+      related.map((item) => item.id),
+      [exact.id, loose.id],
+    );
+    assert.deepEqual(related[0].terms, ['Coral reefs']);
+  }));
+test('related captures follow saved note revisions and archive changes without matching domains', () =>
+  fixture((s) => {
+    const c = s.create({
+      ...sample(),
+      title: 'Example',
+      excerpt: 'This is about 2026',
+      note: '',
+    }).capture;
+    const other = s.create({
+      ...sample(),
+      title: 'Garden',
+      excerpt: 'About this 2026',
+      note: 'Résumé',
+    }).capture;
+    const related = () => s.relatedCaptures(c.id);
+    assert.deepEqual(related(), []);
+    s.update({ id: c.id, revision: 1, note: '"resume" OR *', collectionId: null });
+    assert.deepEqual(
+      related().map((match) => match.id),
+      [other.id],
+    );
+    s.flag(other.id, 'archived', true);
+    assert.deepEqual(related(), []);
+    s.flag(other.id, 'archived', false);
+    assert.equal(related().length, 1);
+    s.update({ id: other.id, revision: 1, note: '', collectionId: null });
+    assert.deepEqual(related(), []);
+  }));
+test('common boilerplate cannot drown out a distinctive connection in a long passage', () =>
+  fixture((s) => {
+    const c = s.create({
+      ...sample(),
+      excerpt: 'Newsletter subscription '.repeat(800),
+      note: 'Glaciers',
+    }).capture;
+    for (let i = 0; i < 20; i++) s.create({ ...sample(), excerpt: 'Newsletter subscription' });
+    const match = s.create({ ...sample(), title: 'Glaciers' }).capture;
+    const related = s.relatedCaptures(c.id);
+    assert.deepEqual(
+      related.map((item) => item.id),
+      [match.id],
+    );
+    assert.deepEqual(related[0].terms, ['Glaciers']);
+  }));
+test('related captures break ties by library order and filter archived rows before limiting', () =>
+  fixture((s) => {
+    const save = () => s.create({ ...sample(), title: 'Albatross', excerpt: '', note: '' }).capture;
+    const current = save();
+    const matches = Array.from({ length: 5 }, save);
+    s.db.prepare('UPDATE captures SET createdAt=?').run('2026-01-01T00:00:00.000Z');
+    const ids = matches
+      .map((c) => c.id)
+      .sort()
+      .reverse();
+    s.flag(ids[0], 'archived', true);
+    s.flag(ids[1], 'archived', true);
+    const results = () => s.relatedCaptures(current.id).map((match) => match.id);
+    assert.deepEqual(results(), ids.slice(2));
+    s.flag(ids[0], 'archived', false);
+    assert.deepEqual(results(), [ids[0], ids[2], ids[3]]);
+  }));
+test('archived boilerplate stays out of explanations and browser responses', () =>
+  fixture((s) => {
+    const c = s.create({ ...sample(), title: 'Expedition', note: 'Kestrels' }).capture;
+    for (let i = 0; i < 80; i++) {
+      const old = s.create({ ...sample(), title: 'Expedition' }).capture;
+      s.flag(old.id, 'archived', true);
+    }
+    const token = randomUUID();
+    const receipt = s.browserCreate({ ...sample(), title: 'Expedition', note: 'Kestrels' }, token);
+    const [match] = s.relatedCaptures(c.id);
+    assert.equal(match.id, receipt.capture.id);
+    assert.deepEqual(match.terms, ['Kestrels']);
+    assert(!('related' in receipt.capture));
+    assert(!('related' in s.browserContext({ receiptId: match.id, token })));
+    assert.throws(() => s.relatedCaptures('invalid'));
+    assert.throws(() => s.relatedCaptures(randomUUID()), /not found/);
+  }));
 test('double export requests share an ID; the queued snapshot is immutable', () =>
   fixture((s) => {
     const c = s.create(sample()).capture;
@@ -91,7 +243,7 @@ test('portable restore retains IDs, history and FTS; malformed restore rolls bac
     s.flag(c.id, 'starred', true);
     s.enqueue(c.id, 1, config);
     const data = s.portable();
-    const dir = mkdtempSync(join(tmpdir(), 'clivo-restore-'));
+    const dir = mkdtempSync(join(tmpdir(), 'melie-restore-'));
     const restored = new Store(join(dir, 'restore.sqlite'));
     try {
       restored.restore(data);
@@ -216,7 +368,7 @@ test('a malformed restore rolls back all imported captures', () =>
   fixture((s) => {
     const c = sample();
     const data = {
-      format: 'clivo-library',
+      format: 'melie-library',
       version: 1,
       collections: [],
       captures: [
@@ -240,7 +392,7 @@ test('Notion chunking preserves emoji at a 2,000-character boundary', () =>
 test('a live SQLite backup reopens with the same source and note', () =>
   fixture(async (s) => {
     const c = s.create(sample()).capture;
-    const dir = mkdtempSync(join(tmpdir(), 'clivo-backup-'));
+    const dir = mkdtempSync(join(tmpdir(), 'melie-backup-'));
     const target = join(dir, 'backup.sqlite');
     try {
       await s.db.backup(target);
@@ -343,7 +495,7 @@ test('export history is paged and never exposes immutable snapshot bodies', () =
     assert(s.nextQueued());
   }));
 test('the worker owns SQLite, commits mutations and drains accepted requests on close', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'clivo-worker-'));
+  const dir = mkdtempSync(join(tmpdir(), 'melie-worker-'));
   const file = join(dir, 'library.sqlite');
   const workerFile = join(__dirname, '../dist/db-worker.cjs');
   const database = createDatabaseService(file, workerFile);
@@ -377,7 +529,7 @@ test('the worker owns SQLite, commits mutations and drains accepted requests on 
   }
 });
 test('worker migration backs up legacy libraries and rebuilds mismatched FTS row IDs without changing sources', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'clivo-migration-'));
+  const dir = mkdtempSync(join(tmpdir(), 'melie-migration-'));
   const file = join(dir, 'library.sqlite');
   const legacy = new Store(file);
   const first = legacy.create(sample()).capture;
@@ -584,7 +736,7 @@ test('portable exports preserve social provenance and do not export browser edit
     const data = s.portable();
     assert.equal(data.captures[0].source?.author, '@builder');
     assert(!('browser_receipts' in data));
-    const dir = mkdtempSync(join(tmpdir(), 'clivo-social-restore-'));
+    const dir = mkdtempSync(join(tmpdir(), 'melie-social-restore-'));
     const restored = new Store(join(dir, 'library.sqlite'));
     try {
       restored.restore(data);
@@ -597,7 +749,7 @@ test('portable exports preserve social provenance and do not export browser edit
     }
   }));
 test('v2 libraries migrate with unchanged source fields, IDs, legacy hashes and snapshots', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'clivo-v2-'));
+  const dir = mkdtempSync(join(tmpdir(), 'melie-v2-'));
   const file = join(dir, 'library.sqlite');
   const old = new Store(file);
   const input = sample();

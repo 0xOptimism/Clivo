@@ -25,14 +25,14 @@ export function ExportHistory({
           <Upload size={29} />
           <h2>No exports yet</h2>
           <p>Connect Notion, open a capture and review your first snapshot.</p>
-          <button type="button" className="secondary" onClick={() => onConnect()}>
+          <button type="button" className="primary" onClick={onConnect}>
             Connect Notion <ArrowUpRight size={14} />
           </button>
         </div>
       ) : (
         page.items.map((j) => (
           <section className="panel export-row" key={j.id}>
-            <span className={'export-icon ' + j.state}>
+            <span className={`export-icon ${j.state}`}>
               {j.state === 'sent' ? (
                 <CheckCircle2 size={20} />
               ) : j.state === 'needs_attention' ? (

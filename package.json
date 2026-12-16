@@ -1,12 +1,12 @@
 {
-  "name": "clivo",
-  "productName": "Clivo",
+  "name": "melie",
+  "productName": "Melie",
   "version": "0.2.0",
   "description": "Save web passages, links and notes in a local macOS library.",
   "private": true,
   "repository": {
     "type": "git",
-    "url": "https://github.com/0xOptimism/Clivo.git"
+    "url": "https://github.com/0xOptimism/Melie.git"
   },
   "main": "dist/main.cjs",
   "scripts": {
@@ -19,6 +19,7 @@
     "package": "npm run build && node scripts/package.mjs",
     "rebuild": "electron-rebuild -f -w better-sqlite3",
     "test:ui": "node tests/smoke.cjs",
+    "test:popup": "node tests/popup.cjs",
     "test:browser": "node tests/browser.cjs",
     "test:performance": "npm run build && ELECTRON_RUN_AS_NODE=1 electron dist-tests/performance.cjs",
     "test:pagination": "node tests/pagination.cjs",

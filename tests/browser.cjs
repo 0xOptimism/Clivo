@@ -6,17 +6,17 @@ const { browserFixture } = require('./browser-fixture.cjs');
 const http = require('node:http');
 const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '..');
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'clivo-browser-'));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'melie-browser-'));
 const profile = path.join(temp, 'brave');
 const dataDir = path.join(temp, 'library');
 let desktop, browser, server, fixture;
 async function launch() {
   desktop = await _electron.launch({
     args: [root],
-    env: { ...process.env, CLIVO_DATA_DIR: dataDir },
+    env: { ...process.env, MELIE_DATA_DIR: dataDir },
   });
   const p = await desktop.firstWindow();
-  await p.getByRole('heading', { name: 'Select a capture', exact: true }).waitFor();
+  await p.getByRole('button', { name: 'New capture', exact: true }).waitFor();
   return p;
 }
 (async () => {
@@ -27,7 +27,7 @@ async function launch() {
   server = http.createServer((_req, res) => {
     res.setHeader('Content-Type', 'text/html');
     res.end(
-      '<!doctype html><title>Clivo browser integration test</title><h1>Clivo test page</h1><p id="passage">An exact browser passage, preserved locally with its source.</p>',
+      '<!doctype html><title>Melie browser integration test</title><h1>Melie test page</h1><p id="passage">An exact browser passage, preserved locally with its source.</p>',
     );
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -35,7 +35,7 @@ async function launch() {
   browser = await chromium.launchPersistentContext(profile, {
     headless: false,
     executablePath: '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
-    env: { ...process.env, CLIVO_TEST_MODE: '1' },
+    env: { ...process.env, MELIE_TEST_MODE: '1' },
     args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
   });
   let worker = browser.serviceWorkers()[0] || (await browser.waitForEvent('serviceworker'));
@@ -45,7 +45,7 @@ async function launch() {
   );
   assert(
     status.ok && Number.isInteger(status.data.testPid),
-    'Expected the isolated Clivo instance: ' + JSON.stringify(status),
+    'Expected the isolated Melie instance: ' + JSON.stringify(status),
   );
   const article = await browser.newPage();
   await article.goto(url);
@@ -62,38 +62,78 @@ async function launch() {
   const popup = await browser.newPage();
   await popup.goto(`chrome-extension://${id}/popup.html`);
   await popup.getByLabel('Title', { exact: true }).waitFor();
-  await popup.locator('summary').click();
+  await popup.locator('#extras summary').click();
   await popup
     .getByLabel('Why I saved this', { exact: true })
     .fill('Isolated Brave profile integration test.');
   await popup.getByRole('button', { name: 'Save capture', exact: true }).click();
-  await popup.waitForFunction(() => document.querySelector('#status').textContent !== 'Saving…');
-  assert.match(await popup.locator('#status').textContent(), /Saved to Clivo/);
-  await appPage.getByRole('button', { name: /Clivo browser integration test/ }).waitFor();
+  await popup.locator('#save[data-state="saved"]').waitFor();
+  assert.match(await popup.locator('#save').textContent(), /Saved on your Mac/);
+  await appPage.getByRole('button', { name: /Melie browser integration test/ }).waitFor();
   await popup
     .locator('body')
     .screenshot({ path: path.join(root, 'screenshots/browser-popup.png') });
+  await popup.getByRole('button', { name: 'Recent captures', exact: true }).click();
+  await popup.locator('.receipt').click();
+  const note = popup.getByLabel('Your note', { exact: true });
+  await note.waitFor();
+  assert.equal(await note.inputValue(), 'Isolated Brave profile integration test.');
+  await note.fill('Updated from Recent captures.');
+  await popup.getByRole('button', { name: 'Save note', exact: true }).click();
+  await popup.locator('#editor').waitFor({ state: 'hidden' });
+  const updated = await appPage.evaluate(async () => {
+    const { items } = await window.melie.call('capture.list', { limit: 1 });
+    const { capture } = await window.melie.call('capture.get', { id: items[0].id });
+    return capture;
+  });
+  assert.equal(updated.note, 'Updated from Recent captures.');
+  assert.equal(updated.revision, 2);
+  assert.equal(updated.excerpt, draft.excerpt);
+  assert.equal(updated.url, draft.url);
   await desktop.close();
   await worker.evaluate(
     (draft) =>
       chrome.storage.session.set({
-        draft: { ...draft, title: 'Clivo browser queued while app is quit' },
+        draft: { ...draft, title: 'Melie browser queued while app is quit' },
       }),
     draft,
   );
   await popup.reload();
   await popup.getByRole('button', { name: 'Save capture', exact: true }).click();
-  await popup.waitForFunction(() =>
-    document.querySelector('#status').textContent.includes('waiting for Clivo'),
+  await popup.locator('#save[data-state="queued"]').waitFor();
+  assert.match(await popup.locator('#save').textContent(), /Saved in browser/);
+  // Keep the periodic retry from racing the two manual attempts.
+  await worker.evaluate(() => chrome.alarms.clear('clivo-retry'));
+  // IndexedDB delivers by key. Put a second item after the popup's random UUID.
+  const secondId = 'ffffffff-ffff-7fff-bfff-ffffffffffff';
+  const second = await popup.evaluate(
+    (capture) => chrome.runtime.sendMessage({ type: 'save', capture }),
+    { ...draft, title: 'Second queued capture', id: secondId, note: '', collectionId: null },
   );
+  assert.equal(second.waiting, 2);
+  await worker.evaluate((id) => {
+    const send = chrome.runtime.sendNativeMessage.bind(chrome.runtime);
+    chrome.runtime.sendNativeMessage = async (host, message) => {
+      if (message.operation === 'capture' && message.payload.id === id) {
+        chrome.runtime.sendNativeMessage = send;
+        return { ok: false, error: 'Second delivery interrupted.' };
+      }
+      return send(host, message);
+    };
+  }, secondId);
   appPage = await launch();
-  await popup.getByRole('button', { name: 'Retry waiting captures', exact: true }).click();
+  const retry = popup.getByRole('button', { name: 'Retry waiting captures', exact: true });
+  await retry.click();
+  await popup.locator('#save[data-state="saved"]').waitFor();
+  assert.match(await popup.locator('#status').textContent(), /1 other capture/);
+  await retry.click();
   await popup.waitForFunction(
     () =>
-      document.querySelector('#status').textContent === 'All waiting captures delivered to Clivo.',
+      document.querySelector('#status').textContent === 'All waiting captures saved on your Mac.',
   );
-  await appPage.getByRole('button', { name: /Clivo browser queued while app is quit/ }).waitFor();
-  assert.equal(await appPage.locator('.capture-row').count(), 2);
+  await appPage.getByRole('button', { name: /Melie browser queued while app is quit/ }).waitFor();
+  await appPage.getByRole('button', { name: /Second queued capture/ }).waitFor();
+  assert.equal(await appPage.locator('.capture-row').count(), 3);
   const receiptFields = await popup.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
       const open = indexedDB.open('clivo-outbox');
@@ -110,7 +150,7 @@ async function launch() {
       db.close();
     }
   });
-  assert.equal(receiptFields.length, 2);
+  assert.equal(receiptFields.length, 3);
   for (const fields of receiptFields)
     assert.deepEqual(fields, ['createdAt', 'key', 'kind', 'receiptId', 'state', 'title', 'token']);
   const report = {
@@ -123,8 +163,9 @@ async function launch() {
       'Actual Brave test profile loaded the unpacked MV3 extension',
       'A selected DOM passage passed through the extension context-menu draft and popup',
       'Native messaging committed a capture to Electron SQLite',
-      'Quitting Clivo retained the next capture in extension IndexedDB',
-      'Reopening Clivo and retrying delivered the queued capture without loss',
+      'Editing the note from Recent captures preserved the original passage and URL',
+      'Quitting Melie retained the next capture in extension IndexedDB',
+      'A partial retry marked the delivered capture as saved and kept the next item queued',
     ],
     personalBrowserProfileModified: false,
     isolatedNativeRegistration: true,

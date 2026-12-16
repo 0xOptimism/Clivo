@@ -67,7 +67,7 @@ function database(): Promise<IDBDatabase> {
 }
 async function record<T = unknown>(
   store: string,
-  action: 'list' | 'get' | 'put' | 'delete',
+  action: 'list' | 'keys' | 'get' | 'put' | 'delete',
   item: string | Receipt = '',
 ): Promise<T> {
   const db = await database();
@@ -75,17 +75,15 @@ async function record<T = unknown>(
     return await new Promise<T>((resolve, reject) => {
       const tx = db.transaction(
         store,
-        action === 'list' || action === 'get' ? 'readonly' : 'readwrite',
+        action === 'put' || action === 'delete' ? 'readwrite' : 'readonly',
       );
       const s = tx.objectStore(store);
-      const r =
-        action === 'list'
-          ? s.getAll()
-          : action === 'get'
-            ? s.get(item as string)
-            : action === 'put'
-              ? s.put(item)
-              : s.delete(item as string);
+      let r: IDBRequest;
+      if (action === 'list') r = s.getAll();
+      else if (action === 'keys') r = s.getAllKeys();
+      else if (action === 'get') r = s.get(item as string);
+      else if (action === 'put') r = s.put(item);
+      else r = s.delete(item as string);
       let result: T;
       r.onsuccess = () => {
         result = r.result;
@@ -129,7 +127,7 @@ const native = (operation: string, payload?: unknown, wake = false, receiptToken
     wake,
     receiptToken,
   });
-async function flush(wake = false) {
+async function flush(wake = false, captureId?: string) {
   let error = '';
   for (const item of await record<OutboxItem[]>('captures', 'list')) {
     const { _key, _receiptToken, ...payload } = item;
@@ -137,7 +135,7 @@ async function flush(wake = false) {
       const response = await native('capture', payload, wake, _receiptToken);
       wake = false;
       if (!response?.ok) {
-        error = response?.error || 'Clivo did not confirm saving.';
+        error = response?.error || 'Your Mac hasn’t confirmed this capture yet.';
         break;
       }
       if (_key) {
@@ -152,18 +150,23 @@ async function flush(wake = false) {
       }
       await record('captures', 'delete', item.id);
     } catch {
-      error = 'Saved in browser — waiting for Clivo. Open the app or repair its local bridge.';
+      error = 'Saved in this browser. Open Melie on your Mac to finish saving.';
       break;
     }
   }
-  const waiting = (await record<OutboxItem[]>('captures', 'list')).length;
+  const pendingIds = await record<string[]>('captures', 'keys');
+  const waiting = pendingIds.length;
   await chrome.action.setBadgeText({ text: waiting ? String(waiting) : '' });
-  await chrome.action.setBadgeBackgroundColor({ color: '#7952b8' });
+  await chrome.action.setBadgeBackgroundColor({ color: '#294ee8' });
   const saved = (await record<Receipt[]>('receipts', 'list'))
     .filter((r) => r.state !== 'queued')
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   for (const receipt of saved.slice(100)) await record('receipts', 'delete', receipt.key);
-  return { waiting, error };
+  return {
+    waiting,
+    error,
+    capturePending: captureId === undefined ? undefined : pendingIds.includes(captureId),
+  };
 }
 async function save(input: unknown) {
   const capture = captureSchema.parse(input);
@@ -220,7 +223,7 @@ async function authorizedSite(sender: chrome.runtime.MessageSender) {
     !sender.tab ||
     !(await chrome.permissions.contains({ origins: [pattern] }))
   )
-    throw new Error('Enable Clivo for this site first.');
+    throw new Error('Enable Melie for this site first.');
   return kind;
 }
 function scopedKey(kind: keyof typeof sites, key: unknown) {
@@ -232,7 +235,7 @@ function scopedKey(kind: keyof typeof sites, key: unknown) {
 async function annotate(key: string, note: unknown, collectionId: unknown, revision: unknown) {
   const r = await record<Receipt | undefined>('receipts', 'get', key);
   if (!r || r.state !== 'saved')
-    throw new Error('Wait for Clivo to confirm this capture before editing it.');
+    throw new Error('Wait for your Mac to confirm this capture before editing it.');
   const payload = {
     receiptId: r.receiptId,
     token: r.token,
@@ -253,9 +256,10 @@ function syncSites(inject = false) {
 async function editContext(key: string) {
   const r = await record<Receipt | undefined>('receipts', 'get', key);
   if (!r || r.state !== 'saved')
-    throw new Error('Wait for Clivo to confirm this capture before editing it.');
+    throw new Error('Wait for your Mac to confirm this capture before editing it.');
   const current = await native('context', { receiptId: r.receiptId, token: r.token }, true);
-  if (!current?.ok) throw new Error(current?.error || 'Clivo could not load the latest note.');
+  if (!current?.ok)
+    throw new Error(current?.error || 'Could not load the latest note from your Mac.');
   const collections = await native('collections');
   const { note, revision, collectionId } = current.data;
   return {
@@ -268,6 +272,7 @@ async function editContext(key: string) {
 }
 async function syncSitesImpl(inject = false) {
   for (const [kind, matches] of Object.entries(sites)) {
+    // Stable registration IDs keep upgrades from injecting a second control.
     const id = 'clivo-' + kind;
     const allowed = await chrome.permissions.contains({ origins: matches });
     const registered = await chrome.scripting.getRegisteredContentScripts({ ids: [id] });
@@ -293,7 +298,7 @@ async function syncSitesImpl(inject = false) {
               target: { tabId: tab.id },
               files: ['social.js'],
             });
-          else await chrome.tabs.sendMessage(tab.id, { type: 'clivo.disable' });
+          else await chrome.tabs.sendMessage(tab.id, { type: 'melie.disable' });
         } catch {}
       }
     }
@@ -333,7 +338,7 @@ async function handle(m: Record<string, unknown>, sender: chrome.runtime.Message
     return { state: receipt.state };
   }
   if (m.type === 'save') return save(m.capture);
-  if (m.type === 'retry') return flush(true);
+  if (m.type === 'retry') return flush(true, z.string().uuid().optional().parse(m.captureId));
   if (m.type === 'collections') return native('collections');
   if (m.type === 'recent')
     return {
@@ -370,8 +375,8 @@ chrome.runtime.onMessage.addListener((m, sender, respond) => {
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() =>
     chrome.contextMenus.create({
-      id: 'clivo-save',
-      title: 'Save to Clivo',
+      id: 'melie-save',
+      title: 'Save to Melie',
       contexts: ['selection', 'page', 'link'],
     }),
   );
@@ -391,7 +396,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === 'clivo-retry') void serial(() => flush(false));
 });
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId !== 'clivo-save' || !tab?.id) return;
+  if (info.menuItemId !== 'melie-save' || !tab?.id) return;
   await chrome.storage.session.set({
     draft: {
       title: tab.title,

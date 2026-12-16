@@ -5,12 +5,12 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '..'),
-  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'clivo-cold-wake-')),
+  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'melie-cold-wake-')),
   config = path.join(directory, 'launch.json');
 fs.writeFileSync(
   config,
   JSON.stringify({
-    bundlePath: path.join(root, 'release/Clivo-darwin-arm64/Clivo.app'),
+    bundlePath: path.join(root, 'release/Melie-darwin-arm64/Melie.app'),
     testDataDir: path.join(directory, 'library'),
   }),
 );
@@ -24,14 +24,14 @@ let pid;
   const payload = {
     id,
     title: 'Cold-start capture fixture',
-    url: 'https://x.com/clivo_test/status/123459876',
+    url: 'https://x.com/melie_test/status/123459876',
     excerpt: 'Save locally without opening the desktop window.',
     note: '',
     collectionId: null,
     source: {
       kind: 'tweet',
       postId: '123459876',
-      author: '@clivo_test',
+      author: '@melie_test',
       publishedAt: null,
       community: null,
       contentScope: 'visible',
@@ -95,7 +95,7 @@ let pid;
     isolatedLibrary: true,
     coldCaptureDurationMs: duration,
     results: [
-      'Unsupported or unauthorized messages cannot wake Clivo',
+      'Unsupported or unauthorized messages cannot wake Melie',
       'Compiled native helper cold-started the packaged app through NSWorkspace',
       'Capture committed with no BrowserWindow created or shown',
       'Canonical post retry did not duplicate the capture',

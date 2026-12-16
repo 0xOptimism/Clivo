@@ -23,11 +23,11 @@ if (existsSync(cache)) {
 await buildMacIcon();
 const output = await packager({
   dir: '.',
-  name: 'Clivo',
+  name: 'Melie',
   platform: 'darwin',
   arch: 'arm64',
   electronVersion: version,
-  icon: 'dist/Clivo.icns',
+  icon: 'dist/Melie.icns',
   out: 'release',
   overwrite: true,
   prune: true,
@@ -48,8 +48,8 @@ const output = await packager({
   ignore: [
     /^\/(?!(?:dist|extension|native|node_modules)(?:\/|$)|(?:LICENSE|package\.json)$).+/,
     /^\/dist\/(?!(?:renderer(?:\/|$)|(?:main|preload|db-worker)\.cjs$)).+/,
-    /^\/native\/(?!clivo-host$).+/,
-    /^\/extension\/(?!(?:icons(?:\/|$)|manifest\.json$|(?:background|social|popup)\.js$|popup\.html$|(?:tokens|popup)\.css$)).+/,
+    /^\/native\/(?!melie-host$).+/,
+    /^\/extension\/(?!(?:(?:icons|brand)(?:\/|$)|manifest\.json$|(?:background|social|popup)\.js$|popup\.html$|(?:tokens|fonts|popup)\.css$)).+/,
     /(?:^|\/)(?:\.env(?:\..*)?|[^/]+\.(?:sqlite[^/]*|db|pem|p12))$/i,
   ],
 });

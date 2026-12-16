@@ -1,6 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Archive, ArrowLeft, ArrowUpRight, CheckCircle2, Folder, Link2, Star } from 'lucide-react';
-import type { AppState, Capture, ExportSummary } from '../shared';
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowLeft,
+  ArrowUpRight,
+  CheckCircle2,
+  Folder,
+  Link2,
+  Star,
+} from 'lucide-react';
+import type { AppState, Capture, CaptureDetail, ExportSummary } from '../shared';
+import { RelatedCaptures } from './RelatedCaptures';
 import { date, relative, type Action } from './libraryTypes';
 const deliveryLabels: Record<ExportSummary['state'], string> = {
   queued: 'Queued',
@@ -11,19 +21,21 @@ const deliveryLabels: Record<ExportSummary['state'], string> = {
 };
 
 export function Reader({
-  capture: c,
+  detail: { capture: c, export: job },
   data,
-  job,
   act,
   onSend,
+  hasPrevious,
+  onRelated,
   onBack,
   onDirty,
 }: {
-  capture: Capture;
+  detail: CaptureDetail;
   data: AppState;
-  job?: ExportSummary;
   act: Action;
   onSend: () => void;
+  hasPrevious: boolean;
+  onRelated: (id: string) => void;
   onBack: () => void;
   onDirty: (value: boolean) => void;
 }) {
@@ -35,6 +47,7 @@ export function Reader({
   const current = draft ?? latest;
   const dirty = draft !== null;
   const conflict = draft !== null && draft.revision !== latest.revision;
+  const backLabel = hasPrevious ? 'Back to previous capture' : 'Back to captures';
 
   function edit(note: string, collectionId: string | null) {
     if (note === latest.note && collectionId === latest.collectionId) {
@@ -75,26 +88,28 @@ export function Reader({
       <div className="reader-toolbar">
         <button
           type="button"
-          className="icon reader-back"
+          className={hasPrevious ? 'icon' : 'icon reader-back'}
           onClick={onBack}
-          aria-label="Back to captures"
+          aria-label={backLabel}
+          title={backLabel}
         >
           <ArrowLeft size={17} />
         </button>
         <span className="eyebrow">
           {c.source?.kind === 'tweet'
-            ? 'TWEET'
+            ? 'Tweet'
             : c.source?.kind === 'reddit'
-              ? 'REDDIT POST'
+              ? 'Reddit post'
               : c.excerpt
-                ? 'WEB EXCERPT'
-                : 'SAVED LINK'}
+                ? 'Web excerpt'
+                : 'Saved link'}
         </span>
         <div className="toolbar-actions">
           <button
             type="button"
             className={'icon ' + (c.starred ? 'star-filled' : '')}
             aria-label={c.starred ? 'Unstar capture' : 'Star capture'}
+            title={c.starred ? 'Unstar capture' : 'Star capture'}
             onClick={() =>
               void act('capture.flag', { id: c.id, field: 'starred', value: !c.starred })
             }
@@ -105,6 +120,7 @@ export function Reader({
             type="button"
             className="icon"
             aria-label={c.archived ? 'Restore from archive' : 'Archive capture'}
+            title={c.archived ? 'Restore from archive' : 'Archive capture'}
             onClick={() =>
               void act(
                 'capture.flag',
@@ -113,14 +129,14 @@ export function Reader({
               )
             }
           >
-            <Archive size={17} />
+            {c.archived ? <ArchiveRestore size={17} /> : <Archive size={17} />}
           </button>
         </div>
       </div>
       <div className="reader-content">
         <h1>{c.title}</h1>
         <div className="reader-meta">
-          <span>{c.source?.author || c.domain}</span>
+          <strong>{c.source?.author || c.domain}</strong>
           {c.source?.community && <span>{c.source.community}</span>}
           {c.source?.publishedAt ? (
             <span>Posted {date(c.source.publishedAt)}</span>
@@ -128,13 +144,16 @@ export function Reader({
             <span>{c.source.publishedLabel}</span>
           ) : null}
           <span>·</span>
-          <span>{relative(c.createdAt)}</span>
+          <time dateTime={c.createdAt}>{relative(c.createdAt)}</time>
           <button type="button" onClick={() => void act('open.url', { url: c.url })}>
             Open original <ArrowUpRight size={13} />
           </button>
         </div>
+        <RelatedCaptures captureId={c.id} onSelect={onRelated} />
         {c.excerpt ? (
-          <blockquote className="source-quote">{c.excerpt}</blockquote>
+          <blockquote className={c.excerpt.length <= 280 ? 'source-quote short' : 'source-quote'}>
+            {c.excerpt}
+          </blockquote>
         ) : (
           <div className="link-only">
             <Link2 size={19} />
@@ -143,7 +162,8 @@ export function Reader({
         )}
         <div className="note-header">
           <label htmlFor="reader-note">Your note</label>
-          <span role="status">
+          <span role="status" className={conflict ? 'conflict' : dirty ? '' : 'success'}>
+            {!dirty && <CheckCircle2 size={13} />}
             {conflict
               ? 'A newer revision was saved elsewhere.'
               : dirty
@@ -154,12 +174,12 @@ export function Reader({
         <textarea
           id="reader-note"
           className="reader-note"
-          rows={6}
+          rows={4}
           maxLength={5000}
           value={current.note}
           disabled={saving}
           onChange={(e) => edit(e.target.value, current.collectionId)}
-          placeholder="Add a note…"
+          placeholder="What caught your eye?"
         />
         <div className="note-actions">
           <label className="collection-select">
@@ -186,7 +206,7 @@ export function Reader({
             dirty && (
               <button
                 type="button"
-                className="secondary"
+                className="primary"
                 disabled={saving}
                 onClick={() => void save()}
               >

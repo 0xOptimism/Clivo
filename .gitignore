@@ -8,7 +8,8 @@ native/clivo-host
 extension/background.js
 extension/social.js
 extension/tokens.css
-extension/icons/
+extension/brand/
+extension/fonts.css
 
 # Local libraries and exports
 *.sqlite*
@@ -25,3 +26,8 @@ clivo-library*.md
 *.p12
 *.pfx
 .DS_Store
+
+# Melie helper and exports
+native/melie-host
+melie-library*.json
+melie-library*.md

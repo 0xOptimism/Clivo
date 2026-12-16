@@ -217,7 +217,7 @@ async function verifyPage(
           plain(blockText.parse(expected[expected.type]).rich_text)
       )
         throw new Error(
-          'The page content differs. Check Notion manually. Clivo will preserve your edits.',
+          'The page content differs. Check Notion manually. Melie will preserve your edits.',
         );
     }
     if (data.has_more && (!data.next_cursor || !data.results.length || cursor === data.next_cursor))
@@ -226,7 +226,7 @@ async function verifyPage(
   } while (cursor);
   if (verified !== payload.children.length)
     throw new Error(
-      'The page content differs. Check Notion manually. Clivo will preserve your edits.',
+      'The page content differs. Check Notion manually. Melie will preserve your edits.',
     );
   return page;
 }
@@ -264,7 +264,7 @@ export async function deliver(store: Store | DatabaseService, jobId: string, req
     if (!remote) {
       if (await store.get(flag, false))
         throw new Error(
-          'Delivery is still uncertain. Check Notion manually, then use Check delivery again. Clivo will not create another page.',
+          'Delivery is still uncertain. Check Notion manually, then use Check delivery again. Melie will not create another page.',
         );
       await store.jobState(job.id, 'sending');
       await store.set(flag, true);

@@ -114,6 +114,9 @@ export type CaptureSummary = Pick<
   kind: 'web' | 'tweet' | 'reddit';
 };
 export type ExportSummary = Omit<ExportJob, 'snapshot' | 'destination'>;
+export type RelatedCapture = Pick<Capture, 'id' | 'title' | 'domain' | 'createdAt'> & {
+  terms: string[];
+};
 export type CaptureDetail = { capture: Capture; export: ExportSummary | null };
 export type Page<T> = { items: T[]; nextCursor: string | null; total: number };
 export type ChangeEvent = {
@@ -162,13 +165,13 @@ export type AppState = {
   version: string;
 };
 export type ApiResult<T = unknown> = { ok: true; data: T } | { ok: false; error: string };
-export interface ClivoAPI {
+export interface MelieAPI {
   call<T = unknown>(operation: string, payload?: unknown): Promise<T>;
   onChange(callback: (event: ChangeEvent) => void): () => void;
   onNavigate(callback: (view: string) => void): () => void;
 }
 declare global {
   interface Window {
-    clivo: ClivoAPI;
+    melie: MelieAPI;
   }
 }

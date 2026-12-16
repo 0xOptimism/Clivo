@@ -5,26 +5,31 @@ const path = require('node:path');
 const { browserFixture } = require('./browser-fixture.cjs');
 const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '..'),
-  temp = fs.mkdtempSync(path.join(os.tmpdir(), 'clivo-social-test-')),
+  temp = fs.mkdtempSync(path.join(os.tmpdir(), 'melie-social-test-')),
   dataDir = path.join(temp, 'library'),
   profile = path.join(temp, 'brave');
 let desktop, browser, fixture;
 const results = [];
 const packaged = process.argv.includes('--packaged');
 const layout = (body) =>
-  `<!doctype html><meta charset="utf-8"><title>Clivo integration fixture</title><style>body{font:16px -apple-system;background:#171719;color:#eee;max-width:650px;margin:40px auto}article,shreddit-post,.thing{display:block;border:1px solid #554b65;border-radius:15px;padding:24px;margin-bottom:20px}a{color:#bda6ff}button{padding:8px}div[dir=auto]{white-space:pre-wrap;margin:18px 0}[role=group]{display:flex;gap:20px}h1{font-size:18px}footer{font-size:12px;color:#999}</style><h1>Clivo integration fixture · local synthetic posts</h1>${body}<footer>Automated test data. No post was published.</footer>`;
+  `<!doctype html><meta charset="utf-8"><title>Melie integration fixture</title><style>body{font:16px -apple-system;background:#171719;color:#eee;max-width:650px;margin:40px auto}article,shreddit-post,.thing{display:block;border:1px solid #554b65;border-radius:15px;padding:24px;margin-bottom:20px}a{color:#bda6ff}button{padding:8px}div[dir=auto]{white-space:pre-wrap;margin:18px 0}[role=group]{display:flex;gap:20px}h1{font-size:18px}footer{font-size:12px;color:#999}</style><h1>Melie integration fixture · local synthetic posts</h1>${body}<footer>Automated test data. No post was published.</footer>`;
 const modern = (id, text, extra = '') =>
   `<article><a href="/builder">@builder</a><span><a data-base-ui-tooltip-trigger href="/builder/status/${id}">Oct 23</a></span><div dir="auto" class="whitespace-pre-wrap">${text}</div>${extra}<div class="flex justify-between"><div><a aria-label="Reply" href="/compose/post">Reply</a></div><div><button aria-label="Share">Share</button></div></div></article>`;
+// A tab can outlive the content script that installed these shadow hosts.
+const staleButton = (brand, key) =>
+  `<span data-${brand}-post="${key}"><template shadowrootmode="open"><button type="button">Old button</button></template></span>`;
 const xHTML = layout(
   modern(
     '9001',
     'Exact modern X post text. Keep this source.',
-    '<a href="/quoted/status/9999"><div dir="auto" class="whitespace-pre-wrap">Quoted post must stay separate.</div></a>',
+    '<a href="/quoted/status/9999"><div dir="auto" class="whitespace-pre-wrap">Quoted post must stay separate.</div></a>' +
+      staleButton('clivo', 'tweet:9001'),
   ) +
     '<article data-testid="tweet"><a href="/legacy/status/9002"><time datetime="2026-10-23T09:00:00.000Z">Oct 23</time></a><div data-testid="tweetText">Exact legacy tweet text.</div><div role="group"><button>Reply</button><button>Share</button></div></article>',
 );
 const redditHTML = layout(
-  '<shreddit-post post-title="A useful Reddit discussion" permalink="/r/programming/comments/abc123/a_useful_discussion/" author="developer" subreddit-prefixed-name="r/programming" created-timestamp="2026-10-23T09:30:00.000Z"><h2 slot="title">A useful Reddit discussion</h2><div slot="text-body">The exact Reddit post body, without comments.</div><shreddit-comment><div class="usertext-body">Comment text</div></shreddit-comment><div slot="text-body" hidden>Hidden text</div></shreddit-post>',
+  '<shreddit-post post-title="A useful Reddit discussion" permalink="/r/programming/comments/abc123/a_useful_discussion/" author="developer" subreddit-prefixed-name="r/programming" created-timestamp="2026-10-23T09:30:00.000Z"><h2 slot="title">A useful Reddit discussion</h2><div slot="text-body">The exact Reddit post body, without comments.</div><shreddit-comment><div class="usertext-body">Comment text</div></shreddit-comment><div slot="text-body" hidden>Hidden text</div></shreddit-post>' +
+    staleButton('melie', 'reddit:abc123'),
 );
 async function launch() {
   desktop = await _electron.launch({
@@ -32,23 +37,23 @@ async function launch() {
       ? {
           executablePath: path.join(
             root,
-            'release/Clivo-darwin-arm64/Clivo.app/Contents/MacOS/Clivo',
+            'release/Melie-darwin-arm64/Melie.app/Contents/MacOS/Melie',
           ),
           args: [],
         }
       : { args: [root] }),
-    env: { ...process.env, CLIVO_DATA_DIR: dataDir },
+    env: { ...process.env, MELIE_DATA_DIR: dataDir },
   });
   const p = await desktop.firstWindow();
   p.setDefaultTimeout(15000);
-  await p.getByRole('heading', { name: 'Select a capture', exact: true }).waitFor();
+  await p.getByRole('button', { name: 'New capture', exact: true }).waitFor();
   return p;
 }
 async function list(p, kind = 'all') {
-  return p.evaluate((kind) => window.clivo.call('capture.list', { kind }), kind);
+  return p.evaluate((kind) => window.melie.call('capture.list', { kind }), kind);
 }
 async function detail(p, id) {
-  return p.evaluate((id) => window.clivo.call('capture.get', { id }), id);
+  return p.evaluate((id) => window.melie.call('capture.get', { id }), id);
 }
 async function checkPageBoundary(popup, page, key) {
   // Probe the real service worker from an isolated-world content script on our fixture.
@@ -88,7 +93,7 @@ async function checkPageBoundary(popup, page, key) {
     assert.equal(reply.failed, true);
     assert.deepEqual(Object.keys(reply).sort(), ['error', 'failed']);
   }
-  assert.equal(await page.locator('[data-clivo-editor], textarea, select').count(), 0);
+  assert.equal(await page.locator('[data-melie-editor], textarea, select').count(), 0);
 }
 (async () => {
   fixture = browserFixture(temp, { social: true });
@@ -96,12 +101,12 @@ async function checkPageBoundary(popup, page, key) {
   fs.mkdirSync(path.join(root, 'screenshots'), { recursive: true });
   let appPage = await launch();
   const collectionId = await appPage.evaluate(() =>
-    window.clivo.call('collection.create', { name: 'Social QA' }),
+    window.melie.call('collection.create', { name: 'Social QA' }),
   );
   browser = await chromium.launchPersistentContext(profile, {
     headless: false,
     executablePath: '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
-    env: { ...process.env, CLIVO_TEST_MODE: '1' },
+    env: { ...process.env, MELIE_TEST_MODE: '1' },
     args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
   });
   await browser.route('https://x.com/**', (route) =>
@@ -119,19 +124,46 @@ async function checkPageBoundary(popup, page, key) {
   await popup.evaluate(() => chrome.runtime.sendMessage({ type: 'sites.sync' }));
   const x = await browser.newPage();
   x.setDefaultTimeout(15000);
+  await x.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   const errors = [];
   x.on('pageerror', (e) => errors.push(e.message));
   await x.goto('https://x.com/builder/status/9001');
-  const modernButton = x.locator('[data-clivo-post="tweet:9001"]').getByRole('button');
+  const modernButton = x.locator('[data-melie-post="tweet:9001"]').getByRole('button');
   await modernButton.waitFor();
+  await popup.evaluate(() => chrome.runtime.sendMessage({ type: 'sites.sync' }));
+  assert.equal(await x.locator('[data-clivo-post]').count(), 0);
+  assert.equal(await modernButton.count(), 1);
+  // An old observer may still add controls to the live feed after reinjection.
+  await x.evaluate(() => {
+    const host = document.createElement('span');
+    host.dataset.clivoPost = 'tweet:9002';
+    const button = document.createElement('button');
+    button.textContent = 'Old button';
+    host.attachShadow({ mode: 'open' }).append(button);
+    document.querySelector('[role="group"]').append(host);
+  });
+  assert.equal(await x.getByRole('button', { name: 'Old button' }).count(), 0);
+  assert.equal(await modernButton.textContent(), 'Save to Melie');
+  const light = await modernButton.evaluate((button) => ({
+    background: getComputedStyle(button).backgroundColor,
+    icon: getComputedStyle(button, '::before').backgroundImage,
+    height: button.offsetHeight,
+    width: button.offsetWidth,
+  }));
+  assert.match(light.icon, /^url\("data:image\/png/);
+  assert(light.height <= 32 && light.width <= 128);
+  await x.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  const dark = await modernButton.evaluate((button) => getComputedStyle(button).backgroundColor);
+  assert.notEqual(dark, light.background);
+  results.push('Compact Melie control with a local icon and distinct light and dark colors');
   await modernButton.evaluate((button) => button.click());
   assert.equal((await list(appPage, 'tweet')).total, 0);
   await modernButton.click();
   await x
-    .locator('[data-clivo-post="tweet:9001"]')
-    .getByRole('button', { name: 'Edit Clivo capture' })
+    .locator('[data-melie-post="tweet:9001"]')
+    .getByRole('button', { name: 'Edit Melie capture' })
     .waitFor();
-  let tweets = await list(appPage, 'tweet');
+  const tweets = await list(appPage, 'tweet');
   assert.equal(tweets.total, 1);
   let capture = (await detail(appPage, tweets.items[0].id)).capture;
   assert.equal(capture.excerpt, 'Exact modern X post text. Keep this source.');
@@ -161,7 +193,7 @@ async function checkPageBoundary(popup, page, key) {
   }, otherTabId);
   await x.bringToFront();
   await modernButton.click();
-  await x.getByRole('button', { name: 'Open Clivo → Recent captures' }).waitFor({ timeout: 5000 });
+  await x.getByRole('button', { name: 'Open Melie → Recent captures' }).waitFor({ timeout: 5000 });
   const interrupted = await popup.evaluate(async (url) => {
     const [tab] = await chrome.tabs.query({ url });
     const { draft } = await chrome.storage.session.get('draft');
@@ -189,12 +221,12 @@ async function checkPageBoundary(popup, page, key) {
     undefined,
     { timeout: 8000 },
   );
-  assert.equal(await x.locator('[data-clivo-editor], textarea, select').count(), 0);
+  assert.equal(await x.locator('[data-melie-editor], textarea, select').count(), 0);
   await x
-    .locator('[data-clivo-post="tweet:9001"]')
-    .getByRole('button', { name: 'Edit Clivo capture' })
+    .locator('[data-melie-post="tweet:9001"]')
+    .getByRole('button', { name: 'Edit Melie capture' })
     .waitFor();
-  assert.equal(await modernButton.textContent(), '✓ Saved · Edit');
+  assert.equal(await modernButton.textContent(), 'Saved · Edit');
   results.push(
     'A tab switch cancels editing without consuming the draft and retry restores the button',
   );
@@ -228,22 +260,22 @@ async function checkPageBoundary(popup, page, key) {
   );
   await x.reload();
   await x
-    .locator('[data-clivo-post="tweet:9001"]')
-    .getByRole('button', { name: 'Save to Clivo' })
+    .locator('[data-melie-post="tweet:9001"]')
+    .getByRole('button', { name: 'Save to Melie' })
     .click();
   await x
-    .locator('[data-clivo-post="tweet:9001"]')
-    .getByRole('button', { name: 'Edit Clivo capture' })
+    .locator('[data-melie-post="tweet:9001"]')
+    .getByRole('button', { name: 'Edit Melie capture' })
     .waitFor();
   assert.equal((await detail(appPage, capture.id)).capture.note, capture.note);
   assert.equal((await list(appPage, 'tweet')).total, 1);
   await x
-    .locator('[data-clivo-post="tweet:9002"]')
-    .getByRole('button', { name: 'Save to Clivo' })
+    .locator('[data-melie-post="tweet:9002"]')
+    .getByRole('button', { name: 'Save to Melie' })
     .click();
   await x
-    .locator('[data-clivo-post="tweet:9002"]')
-    .getByRole('button', { name: 'Edit Clivo capture' })
+    .locator('[data-melie-post="tweet:9002"]')
+    .getByRole('button', { name: 'Edit Melie capture' })
     .waitFor();
   assert.equal((await list(appPage, 'tweet')).total, 2);
   await x.evaluate(
@@ -254,9 +286,9 @@ async function checkPageBoundary(popup, page, key) {
       '<button data-testid="tweet-text-show-more-link">Show more</button>',
     ),
   );
-  const partial = x.locator('[data-clivo-post="tweet:9003"]').getByRole('button');
+  const partial = x.locator('[data-melie-post="tweet:9003"]').getByRole('button');
   await partial.click();
-  await x.getByRole('button', { name: 'Expand the post first', exact: true }).waitFor();
+  await x.getByRole('button', { name: 'Expand post first', exact: true }).waitFor();
   assert.equal((await list(appPage, 'tweet')).total, 2);
   results.push(
     'Legacy X layout, dynamic cards, private history and deduplication after reload and collapsed-text protection',
@@ -266,8 +298,10 @@ async function checkPageBoundary(popup, page, key) {
   reddit.setDefaultTimeout(15000);
   reddit.on('pageerror', (e) => errors.push(e.message));
   await reddit.goto('https://www.reddit.com/r/programming/comments/abc123/a_useful_discussion/');
-  await reddit.getByRole('button', { name: 'Save to Clivo' }).click();
-  await reddit.getByRole('button', { name: 'Edit Clivo capture' }).waitFor();
+  await reddit.getByRole('button', { name: 'Save to Melie' }).click();
+  assert.equal(await reddit.locator('[data-melie-post="reddit:abc123"]').count(), 1);
+  results.push('Reinjection replaces stale post controls on X and Reddit without duplicates');
+  await reddit.getByRole('button', { name: 'Edit Melie capture' }).waitFor();
   await checkPageBoundary(popup, reddit, 'reddit:abc123');
   const posts = await list(appPage, 'reddit');
   assert.equal(posts.total, 1);
@@ -315,7 +349,7 @@ async function checkPageBoundary(popup, page, key) {
   // A missing receipt fails the editor load before the same failing refresh.
   await popup.evaluate(() => edit('tweet:999999'));
   await recentList.filter({ hasText: 'Refresh 2 failed.' }).waitFor();
-  assert.match(await popup.locator('#status').textContent(), /Wait for Clivo to confirm/);
+  assert.match(await popup.locator('#status').textContent(), /Wait for your Mac to confirm/);
   await popup.reload();
   await popup.locator('#tab-recent').click();
   await popup.locator('.receipt').first().waitFor();
@@ -326,12 +360,12 @@ async function checkPageBoundary(popup, page, key) {
     (html) => document.body.insertAdjacentHTML('beforeend', html),
     modern('9004', 'Queued while the desktop is fully quit.'),
   );
-  const queued = x.locator('[data-clivo-post="tweet:9004"]').getByRole('button');
+  const queued = x.locator('[data-melie-post="tweet:9004"]').getByRole('button');
   await queued.click();
-  await x.getByText('… Waiting · Retry', { exact: true }).waitFor();
+  await x.getByText('Waiting · Retry', { exact: true }).waitFor();
   appPage = await launch();
   await popup.getByRole('button', { name: 'Retry waiting captures', exact: true }).click();
-  await popup.getByText('All waiting captures delivered to Clivo.', { exact: true }).waitFor();
+  await popup.getByText('All waiting captures saved on your Mac.', { exact: true }).waitFor();
   assert.equal((await list(appPage, 'tweet')).total, 3);
   results.push('Unavailable-app capture remains durable in the outbox and delivers on retry');
   assert.deepEqual(errors, []);

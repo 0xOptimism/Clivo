@@ -5,11 +5,11 @@ const { join, resolve } = require('node:path');
 const { tmpdir } = require('node:os');
 const { execFileSync } = require('node:child_process');
 const project = resolve(__dirname, '..');
-const dataDir = mkdtempSync(join(tmpdir(), 'clivo-pagination-'));
+const dataDir = mkdtempSync(join(tmpdir(), 'melie-pagination-'));
 const packaged = process.argv.includes('--packaged');
 execFileSync(
   require('electron'),
-  [join(project, 'dist-tests/seed.cjs'), join(dataDir, 'clivo.sqlite'), '105', '53'],
+  [join(project, 'dist-tests/seed.cjs'), join(dataDir, 'melie.sqlite'), '105', '53'],
   { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } },
 );
 let app;
@@ -19,12 +19,12 @@ let app;
       ? {
           executablePath: join(
             project,
-            'release/Clivo-darwin-arm64/Clivo.app/Contents/MacOS/Clivo',
+            'release/Melie-darwin-arm64/Melie.app/Contents/MacOS/Melie',
           ),
           args: [],
         }
       : { args: [project] }),
-    env: { ...process.env, CLIVO_DATA_DIR: dataDir },
+    env: { ...process.env, MELIE_DATA_DIR: dataDir },
   });
   const page = await app.firstWindow();
   page.setDefaultTimeout(12000);

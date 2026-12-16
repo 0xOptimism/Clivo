@@ -3,12 +3,12 @@ const { execFile } = require('node:child_process');
 const { join } = require('node:path');
 const extensionId = require('../scripts/extension-id.cjs');
 
-const helper = join(__dirname, '../native/clivo-host');
+const helper = join(__dirname, '../native/melie-host');
 
 function testHost(launchConfig) {
-  const env = { ...process.env, CLIVO_TEST_MODE: '1' };
-  if (launchConfig) env.CLIVO_LAUNCH_CONFIG = launchConfig;
-  else delete env.CLIVO_LAUNCH_CONFIG;
+  const env = { ...process.env, MELIE_TEST_MODE: '1' };
+  if (launchConfig) env.MELIE_LAUNCH_CONFIG = launchConfig;
+  else delete env.MELIE_LAUNCH_CONFIG;
 
   return (message, authorized = true) =>
     new Promise((resolve, reject) => {
