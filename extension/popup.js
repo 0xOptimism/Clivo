@@ -56,10 +56,12 @@ function tab(recent) {
   $('recent').hidden = !recent;
   $('tab-capture').classList.toggle('active', !recent);
   $('tab-recent').classList.toggle('active', recent);
-  if (recent && !editing) void recentList();
 }
 $('tab-capture').addEventListener('click', () => tab(false));
-$('tab-recent').addEventListener('click', () => tab(true));
+$('tab-recent').addEventListener('click', () => {
+  tab(true);
+  if (!$('recent-list').hidden) void recentList();
+});
 async function recentList() {
   try {
     const r = await send({ type: 'recent' });
@@ -87,7 +89,7 @@ async function recentList() {
       $('recent-list').append(button);
     }
   } catch (e) {
-    status(e.message);
+    $('recent-list').textContent = 'Could not load recent captures. ' + e.message;
   }
 }
 async function edit(key) {
@@ -108,18 +110,21 @@ async function edit(key) {
     $('edit-note').focus();
     status('The original post text stays unchanged.');
   } catch (e) {
-    closeEditor();
+    hideEditor();
     status(e.message);
+    void recentList();
   }
 }
-function closeEditor() {
+function hideEditor() {
   $('editor').hidden = true;
   $('recent-list').hidden = false;
   editing = null;
+}
+$('edit-cancel').addEventListener('click', () => {
+  hideEditor();
   status('');
   void recentList();
-}
-$('edit-cancel').addEventListener('click', closeEditor);
+});
 $('editor').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!editing?.revision || $('edit-save').disabled) return;
@@ -127,12 +132,14 @@ $('editor').addEventListener('submit', async (e) => {
   try {
     await send({
       type: 'annotate',
-      ...editing,
+      key: editing.key,
+      revision: editing.revision,
       note: $('edit-note').value,
       collectionId: $('edit-collection').value || null,
     });
-    closeEditor();
+    hideEditor();
     status('Note saved on your Mac.');
+    void recentList();
   } catch (e) {
     status(e.message);
   } finally {

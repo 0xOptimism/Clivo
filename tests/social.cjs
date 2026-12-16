@@ -111,6 +111,10 @@ async function checkPageBoundary(popup, page, key) {
     route.fulfill({ contentType: 'text/html', body: redditHTML }),
   );
   const popup = await browser.newPage();
+  await popup.goto(`chrome-extension://${id}/popup.html?unexpected=1`);
+  const denied = await popup.evaluate(() => chrome.runtime.sendMessage({ type: 'recent' }));
+  assert.equal(denied.failed, true);
+  assert(!('receipts' in denied));
   await popup.goto(`chrome-extension://${id}/popup.html`);
   await popup.evaluate(() => chrome.runtime.sendMessage({ type: 'sites.sync' }));
   const x = await browser.newPage();
@@ -136,6 +140,11 @@ async function checkPageBoundary(popup, page, key) {
   assert(!capture.excerpt.includes('Quoted'));
   results.push('Modern X markup and canonical tweet provenance; quoted post excluded');
   await checkPageBoundary(popup, x, 'tweet:9001');
+  const editorFields = await popup.evaluate(async () => {
+    const context = await chrome.runtime.sendMessage({ type: 'editor', key: 'tweet:9001' });
+    return Object.keys(context).sort();
+  });
+  assert.deepEqual(editorFields, ['collectionId', 'collections', 'note', 'revision', 'title']);
   await popup.evaluate(() => chrome.storage.session.set({ draft: { title: 'Pending selection' } }));
   await x.bringToFront();
   await modernButton.click();
@@ -207,7 +216,7 @@ async function checkPageBoundary(popup, page, key) {
   );
   const partial = x.locator('[data-clivo-post="tweet:9003"]').getByRole('button');
   await partial.click();
-  await x.getByText('Expand the post first', { exact: true }).waitFor();
+  await x.getByRole('button', { name: 'Expand the post first', exact: true }).waitFor();
   assert.equal((await list(appPage, 'tweet')).total, 2);
   results.push(
     'Legacy X layout, dynamic cards, private history and deduplication after reload and collapsed-text protection',
@@ -242,14 +251,35 @@ async function checkPageBoundary(popup, page, key) {
   await popup.locator('#edit-note').fill('Note from the popup.');
   await popup.locator('#edit-collection').selectOption(collectionId);
   await popup.locator('body').screenshot({ path: path.join(root, 'screenshots/social-note.png') });
+  // Fail just the list refresh in this popup. The annotation still goes to the test library.
+  await popup.evaluate(() => {
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    let refreshes = 0;
+    chrome.runtime.sendMessage = async (message) => {
+      if (message.type === 'recent')
+        return { failed: true, error: `Refresh ${++refreshes} failed.` };
+      return send(message);
+    };
+  });
   await popup.locator('#edit-save').click();
   await popup.locator('#editor').waitFor({ state: 'hidden' });
+  const recentList = popup.locator('#recent-list');
+  await recentList.filter({ hasText: 'Refresh 1 failed.' }).waitFor();
+  assert.equal(await popup.locator('#status').textContent(), 'Note saved on your Mac.');
   const annotated = (await detail(appPage, post.id)).capture;
   assert.equal(annotated.note, 'Note from the popup.');
   assert.equal(annotated.collectionId, collectionId);
   assert.equal(annotated.excerpt, post.excerpt);
   await checkPageBoundary(popup, reddit, 'reddit:abc123');
   results.push('Recent captures edits Reddit notes and collections only in the popup');
+  // A missing receipt fails the editor load before the same failing refresh.
+  await popup.evaluate(() => edit('tweet:999999'));
+  await recentList.filter({ hasText: 'Refresh 2 failed.' }).waitFor();
+  assert.match(await popup.locator('#status').textContent(), /Wait for Clivo to confirm/);
+  await popup.reload();
+  await popup.locator('#tab-recent').click();
+  await popup.locator('.receipt').first().waitFor();
+  results.push('List refresh errors preserve both save confirmation and editor load errors');
   await desktop.close();
   desktop = null;
   await x.evaluate(

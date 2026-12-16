@@ -156,32 +156,45 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
     if (r?.failed) throw new Error(r.error);
     return r;
   }
-  function appearance(c: Control, state: string) {
+  function label(button: HTMLButtonElement, text: string, title = '', accessibleName = text) {
+    button.textContent = text;
+    button.title = title;
+    button.setAttribute('aria-label', accessibleName);
+  }
+  function appearance(c: Control, state: string, error = '') {
     c.state = state;
-    c.button.disabled = state === 'saving' || state === 'existing';
-    if (state === 'existing') {
-      c.button.textContent = '✓ Already in Clivo';
-      c.button.setAttribute('aria-label', 'Already in Clivo');
-      c.button.title = 'Open the desktop library to edit this capture.';
-      return;
+    const { button } = c;
+    button.disabled = state === 'saving' || state === 'existing';
+    button.className = state === 'saved' ? 'success' : state === 'queued' ? 'waiting' : '';
+    switch (state) {
+      case 'existing':
+        return label(
+          button,
+          '✓ Already in Clivo',
+          'Open the desktop library to edit this capture.',
+          'Already in Clivo',
+        );
+      case 'saved':
+        return label(
+          button,
+          '✓ Saved · Edit',
+          'Edit your note and collection in the Clivo extension popup.',
+          'Edit Clivo capture',
+        );
+      case 'queued':
+        return label(
+          button,
+          '… Waiting · Retry',
+          'Saved in this browser. Waiting for Clivo.',
+          'Retry Clivo capture',
+        );
+      case 'saving':
+        return label(button, 'Saving…');
+      case 'error':
+        return label(button, 'Retry Clivo', error);
+      default:
+        return label(button, '+ Clivo', '', 'Save to Clivo');
     }
-    c.button.className = state === 'saved' ? 'success' : state === 'queued' ? 'waiting' : '';
-    c.button.textContent =
-      state === 'saved'
-        ? '✓ Saved · Edit'
-        : state === 'queued'
-          ? '… Waiting · Retry'
-          : state === 'saving'
-            ? 'Saving…'
-            : '+ Clivo';
-    c.button.setAttribute(
-      'aria-label',
-      state === 'saved'
-        ? 'Edit Clivo capture'
-        : state === 'queued'
-          ? 'Retry Clivo capture'
-          : 'Save to Clivo',
-    );
   }
   function add(root: Element, post: Post) {
     const old = controls.get(root);
@@ -215,19 +228,21 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
         try {
           await send({ type: 'social.openPopup', key: current.key });
         } catch {
-          button.textContent = 'Open Clivo → Recent captures';
-          button.setAttribute('aria-label', button.textContent);
-          button.title = 'Choose this post in the extension popup to edit your note.';
+          // Keep the saved state so another click retries opening the editor.
+          label(
+            button,
+            'Open Clivo → Recent captures',
+            'Choose this post in the extension popup to edit your note.',
+          );
         }
         return;
       }
       if (current.partial) {
-        button.textContent = 'Expand the post first';
-        button.title = 'Show the full text in the page, then save it.';
+        label(button, 'Expand the post first', 'Show the full text in the page, then save it.');
         return;
       }
       if (current.excerpt.length > 20000) {
-        button.textContent = 'Post exceeds 20,000 characters';
+        label(button, 'Post exceeds 20,000 characters');
         return;
       }
       appearance(control, 'saving');
@@ -242,15 +257,8 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
           },
         });
         appearance(control, result.state);
-        if (result.state === 'existing') return;
-        button.title =
-          result.state === 'queued'
-            ? 'Saved in this browser. Waiting for Clivo.'
-            : 'Edit your note and collection in the Clivo extension popup.';
       } catch (error) {
-        appearance(control, 'error');
-        button.textContent = 'Retry Clivo';
-        button.title = (error as Error).message;
+        appearance(control, 'error', (error as Error).message);
       }
     });
   }

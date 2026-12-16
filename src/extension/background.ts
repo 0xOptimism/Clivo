@@ -198,6 +198,14 @@ function publicReceipt(r: Receipt) {
     createdAt: r.createdAt,
   };
 }
+function isPopup(sender: chrome.runtime.MessageSender) {
+  if (!sender.url || (sender.frameId !== undefined && sender.frameId !== 0)) return false;
+  const url = URL.parse(sender.url);
+  if (!url) return false;
+  // Only the fragment may vary on the extension's popup document.
+  url.hash = '';
+  return url.href === chrome.runtime.getURL('popup.html');
+}
 async function authorizedSite(sender: chrome.runtime.MessageSender) {
   const origin = sender.url && URL.parse(sender.url)?.origin;
   const pattern = `${origin}/*`;
@@ -249,7 +257,14 @@ async function editContext(key: string) {
   const current = await native('context', { receiptId: r.receiptId, token: r.token }, true);
   if (!current?.ok) throw new Error(current?.error || 'Clivo could not load the latest note.');
   const collections = await native('collections');
-  return { ...current.data, title: r.title, collections: collections.ok ? collections.data : [] };
+  const { note, revision, collectionId } = current.data;
+  return {
+    title: r.title,
+    note,
+    revision,
+    collectionId,
+    collections: collections.ok ? collections.data : [],
+  };
 }
 async function syncSitesImpl(inject = false) {
   for (const [kind, matches] of Object.entries(sites)) {
@@ -298,7 +313,7 @@ async function openEditorPopup(tab: chrome.tabs.Tab, key: string) {
 }
 async function handle(m: Record<string, unknown>, sender: chrome.runtime.MessageSender) {
   if (sender.id !== chrome.runtime.id) throw new Error('Not authorized.');
-  if (sender.url?.split('#')[0] !== chrome.runtime.getURL('popup.html')) {
+  if (!isPopup(sender)) {
     const site = await authorizedSite(sender);
     if (m.type === 'social.openPopup' && sender.tab)
       return openEditorPopup(sender.tab, scopedKey(site, m.key));
@@ -313,7 +328,6 @@ async function handle(m: Record<string, unknown>, sender: chrome.runtime.Message
     const { receipt } = await save(capture);
     return { state: receipt.state };
   }
-  if (sender.frameId !== undefined && sender.frameId !== 0) throw new Error('Not authorized.');
   if (m.type === 'save') return save(m.capture);
   if (m.type === 'retry') return flush(true);
   if (m.type === 'collections') return native('collections');
@@ -335,6 +349,7 @@ async function handle(m: Record<string, unknown>, sender: chrome.runtime.Message
   throw new Error('Unknown extension operation.');
 }
 chrome.runtime.onMessage.addListener((m, sender, respond) => {
+  // Keep the tab's setPopup/openPopup/restore sequence together across edit clicks.
   serial(() => handle(m, sender)).then(respond, (error: unknown) =>
     respond({
       failed: true,
