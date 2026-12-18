@@ -136,6 +136,10 @@ export class Store {
       })();
     this.db.exec(`
       CREATE INDEX IF NOT EXISTS receipts_capture ON browser_receipts(captureId);
+      CREATE TABLE IF NOT EXISTS browser_duplicates (
+        id TEXT PRIMARY KEY, captureId TEXT NOT NULL REFERENCES captures(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS duplicates_capture ON browser_duplicates(captureId);
       CREATE TABLE IF NOT EXISTS deleted_browser_captures (id TEXT PRIMARY KEY);
     `);
     // An interrupted delivery may already have reached Notion: verify it before any further creation.
@@ -232,6 +236,17 @@ export class Store {
           deleted: true,
         };
       const result = this.create(value, 'browser');
+      // Remember duplicate outbox IDs without granting an edit receipt, even for tokenless retries.
+      const previous = this.db
+        .prepare('SELECT captureId FROM browser_duplicates WHERE id=?')
+        .pluck()
+        .get(value.id);
+      if (previous && previous !== result.capture.id)
+        throw new Error('This capture ID already belongs to different content.');
+      if (!previous && value.id !== result.capture.id)
+        this.db
+          .prepare('INSERT INTO browser_duplicates (id, captureId) VALUES (?,?)')
+          .run(value.id, result.capture.id);
       let editable = false;
       if (token) {
         const { id } = value;
@@ -337,6 +352,11 @@ export class Store {
       this.db.prepare(`DELETE FROM exports WHERE captureId IN (${ids})`).run(...params);
       this.db
         .prepare(`INSERT OR IGNORE INTO deleted_browser_captures ${ids} AND origin='browser'`)
+        .run(...params);
+      this.db
+        .prepare(
+          `INSERT OR IGNORE INTO deleted_browser_captures SELECT id FROM browser_duplicates WHERE captureId IN (${ids})`,
+        )
         .run(...params);
       this.db.prepare(`DELETE FROM browser_receipts WHERE captureId IN (${ids})`).run(...params);
       this.db

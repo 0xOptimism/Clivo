@@ -622,6 +622,10 @@ test('a repeated social post uses one immutable capture even with a fresh browse
     assert.equal(second.capture.id, first.capture.id);
     assert.deepEqual(Object.keys(second.capture).sort(), ['id', 'title']);
     assert.throws(
+      () => s.browserCreate({ ...sample(), id: otherId }, otherToken),
+      /different content/,
+    );
+    assert.throws(
       () => s.browserContext({ receiptId: otherId, token: otherToken }),
       /not authorized/,
     );
@@ -679,6 +683,37 @@ test('deleting a browser capture removes local copies and revokes receipts even 
       reopened.close();
     }
   }));
+for (const scope of ['one', 'all'] as const) {
+  test(`archive deletion (${scope}) blocks retries of every deduplicated browser attempt`, () =>
+    fixture((s, file) => {
+      const post = tweet();
+      if (scope === 'one') s.browserCreate(post, randomUUID());
+      else s.create(post);
+      const duplicate = tweet();
+      const token = randomUUID();
+      const legacy = tweet();
+      const result = s.browserCreate(duplicate, token);
+      assert.equal(result.capture.id, post.id);
+      assert.equal(result.editable, false);
+      assert.deepEqual(s.browserCreate(duplicate, token), result);
+      assert.deepEqual(s.browserCreate(legacy), result);
+      assert.throws(() => s.browserContext({ receiptId: duplicate.id, token }), /not authorized/);
+      s.flag(post.id, 'archived', true);
+      s.deleteArchived(
+        scope === 'one' ? { scope, id: post.id, revision: 1 } : { scope, ...s.archiveSnapshot() },
+      );
+      s.close();
+      const reopened = new Store(file);
+      try {
+        assert.equal(reopened.browserCreate(duplicate, token).deleted, true);
+        assert.equal(reopened.browserCreate(legacy).deleted, true);
+        assert.equal(reopened.capturePage().total, 0);
+        assert.equal(reopened.browserCreate(tweet(), randomUUID()).deduplicated, false);
+      } finally {
+        reopened.close();
+      }
+    }));
+}
 test('empty archive checks membership and revisions, including rows beyond the first page', () =>
   fixture((s) => {
     const active = s.create(sample()).capture;
