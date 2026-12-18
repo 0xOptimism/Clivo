@@ -27,10 +27,11 @@
 .list-sort select {
   max-width: 115px;
   font: inherit;
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--secondary);
   border: 1px solid var(--line);
-  padding: 5px 8px;
+  padding-block: 5px;
+  padding-left: 10px;
   border-radius: 9px;
 }
 .list-scroll {

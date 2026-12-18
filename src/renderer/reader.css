@@ -144,11 +144,11 @@
 }
 .collection-select select {
   border: none;
-  background: transparent;
-  padding: 8px;
+  background-color: transparent;
+  padding-block: 7px;
+  padding-left: 10px;
   font-size: 13px;
   font-weight: 550;
-  text-overflow: ellipsis;
   outline: none;
 }
 .provenance {
