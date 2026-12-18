@@ -676,9 +676,45 @@ test('deleting a browser capture removes local copies and revokes receipts even 
       assert.equal(reopened.browserCreate(input, token).editable, false);
       assert.equal(reopened.capturePage().total, 0);
       assert.equal(
-        reopened.browserCreate({ ...input, id: randomUUID() }, randomUUID()).deduplicated,
+        reopened.browserCreate(
+          { ...input, id: randomUUID() },
+          randomUUID(),
+          new Date(Date.now() + 1).toISOString(),
+        ).deduplicated,
         false,
       );
+    } finally {
+      reopened.close();
+    }
+  }));
+test('a duplicate queued before the upgrade cannot revive a deleted post after restart', () =>
+  fixture((s, file) => {
+    const original = tweet();
+    const duplicate = tweet();
+    const token = randomUUID();
+    const queuedAt = new Date().toISOString();
+    s.create(original);
+    // Pre-upgrade duplicate delivery returned the original without storing the second ID.
+    assert.equal(s.create(duplicate, 'browser').capture.id, original.id);
+    s.flag(original.id, 'archived', true);
+    s.deleteArchived({ scope: 'all', ...s.archiveSnapshot() });
+    s.close();
+    const reopened = new Store(file);
+    try {
+      assert.throws(() => reopened.browserCreate(duplicate, token), /Reload the updated/);
+      assert.equal(reopened.browserCreate(duplicate, token, queuedAt).deleted, true);
+      assert.equal(reopened.browserCreate(tweet(), randomUUID(), null).deleted, true);
+      assert.equal(reopened.capturePage().total, 0);
+      const later = new Date(Date.now() + 1).toISOString();
+      assert.equal(reopened.browserCreate(duplicate, token, later).deleted, true);
+      const fresh = tweet();
+      const freshToken = randomUUID();
+      assert.equal(reopened.browserCreate(fresh, freshToken, later).editable, true);
+      assert.throws(() => reopened.browserCreate(fresh, freshToken, queuedAt), /different content/);
+      assert.equal(reopened.browserCreate(fresh, freshToken, later).editable, true);
+      assert.equal(reopened.browserCreate(tweet(), token, queuedAt).deleted, true);
+      assert.equal(reopened.capturePage().total, 1);
+      assert.equal(reopened.capture(fresh.id).excerpt, fresh.excerpt);
     } finally {
       reopened.close();
     }
@@ -708,7 +744,11 @@ for (const scope of ['one', 'all'] as const) {
         assert.equal(reopened.browserCreate(duplicate, token).deleted, true);
         assert.equal(reopened.browserCreate(legacy).deleted, true);
         assert.equal(reopened.capturePage().total, 0);
-        assert.equal(reopened.browserCreate(tweet(), randomUUID()).deduplicated, false);
+        assert.equal(
+          reopened.browserCreate(tweet(), randomUUID(), new Date(Date.now() + 1).toISOString())
+            .deduplicated,
+          false,
+        );
       } finally {
         reopened.close();
       }

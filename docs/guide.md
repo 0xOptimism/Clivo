@@ -16,7 +16,9 @@ Open **Archive** and select a capture. Choose the trash icon next to **Restore f
 
 Deletion removes the capture, its note and its local export history. You can’t undo it. Existing backups, files and Notion pages stay unchanged. For unfinished Notion exports, use **Exports → Check delivery** first. If any delivery remains unresolved, Melie cancels the entire deletion.
 
-The extension can still show an old title in **Recent captures**, but its edit token no longer works. Melie keeps the random IDs of browser saves that matched the deleted capture so a delivery retry can’t bring it back. You can still save the same post again.
+The extension can still show an old title in **Recent captures**, but its edit token no longer works. To save an X or Reddit post again, reload the post and click **Save to Melie**. This creates a new capture with an empty note.
+
+Melie keeps the random IDs of browser saves that matched the deleted capture. For social posts it also keeps a hash of the platform and post ID and the deletion time. This lets Melie ignore older queued saves even when a previous version didn’t record their IDs. After updating the Mac app, reload the unpacked extension in each browser so it sends the original queue time. Keep it installed to preserve waiting captures.
 
 ### Related captures
 

@@ -86,6 +86,7 @@ export class Store {
     this.db.pragma('journal_mode = WAL');
     this.db.pragma('synchronous = FULL');
     this.db.pragma('foreign_keys = ON');
+    this.db.function('social_key_hash', { deterministic: true }, digest);
     const version = this.db.pragma('user_version', { simple: true }) as number;
     if (version > 3) throw new Error('This library needs a newer Melie version.');
     this.db.exec(`
@@ -141,6 +142,7 @@ export class Store {
       );
       CREATE INDEX IF NOT EXISTS duplicates_capture ON browser_duplicates(captureId);
       CREATE TABLE IF NOT EXISTS deleted_browser_captures (id TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS deleted_social_posts (keyHash TEXT PRIMARY KEY, deletedAt INTEGER NOT NULL);
     `);
     // An interrupted delivery may already have reached Notion: verify it before any further creation.
     this.db
@@ -223,18 +225,46 @@ export class Store {
       return { capture: saved, deduplicated: false };
     })();
   }
-  browserCreate(input: unknown, token?: string) {
+  browserCreate(input: unknown, token?: string, queuedAt?: string | null) {
     if (token !== undefined) z.string().uuid().parse(token);
+    if (queuedAt != null) z.string().datetime().parse(queuedAt);
     return this.db.transaction(() => {
       const value = captureSchema.parse(input);
-      // A lost acknowledgement can cause the outbox to replay a capture after deletion.
-      if (this.db.prepare('SELECT 1 FROM deleted_browser_captures WHERE id=?').get(value.id))
+      const deleted = this.db
+        .prepare('SELECT 1 FROM deleted_browser_captures WHERE id=?')
+        .get(value.id);
+      // Older libraries never recorded duplicate attempt IDs. Only a new save on this
+      // Mac may pass the deletion time, even if an old outbox retries after a restart.
+      const deletedAt = value.source
+        ? this.db
+            .prepare('SELECT deletedAt FROM deleted_social_posts WHERE keyHash=?')
+            .pluck()
+            .get(digest(socialIdentity(value.url, value.source).key))
+        : undefined;
+      if (!deleted && deletedAt !== undefined && queuedAt === undefined)
+        throw new Error('Reload the updated Melie extension to finish this post safely.');
+      const stale =
+        typeof deletedAt === 'number' && (!queuedAt || Date.parse(queuedAt) <= deletedAt);
+      if (stale && !deleted) {
+        // Never retire an ID that belongs to a different live save.
+        if (
+          this.db
+            .prepare(
+              'SELECT 1 FROM captures WHERE id=? UNION ALL SELECT 1 FROM browser_duplicates WHERE id=?',
+            )
+            .get(value.id, value.id)
+        )
+          throw new Error('This capture ID already belongs to different content.');
+        this.db.prepare('INSERT INTO deleted_browser_captures VALUES (?)').run(value.id);
+      }
+      if (deleted || stale) {
         return {
           capture: { id: value.id, title: 'Deleted capture' },
           deduplicated: true,
           editable: false,
           deleted: true,
         };
+      }
       const result = this.create(value, 'browser');
       // Remember duplicate outbox IDs without granting an edit receipt, even for tokenless retries.
       const previous = this.db
@@ -350,6 +380,12 @@ export class Store {
         .prepare(`DELETE FROM settings WHERE key IN (SELECT ? || id FROM (${jobs}))`)
         .run(deliveryFlag(''), ...params);
       this.db.prepare(`DELETE FROM exports WHERE captureId IN (${ids})`).run(...params);
+      this.db
+        .prepare(
+          `INSERT OR REPLACE INTO deleted_social_posts (keyHash, deletedAt)
+           SELECT social_key_hash(socialKey), ? FROM captures WHERE ${where} AND socialKey IS NOT NULL`,
+        )
+        .run(Date.now(), ...params);
       this.db
         .prepare(`INSERT OR IGNORE INTO deleted_browser_captures ${ids} AND origin='browser'`)
         .run(...params);

@@ -25,6 +25,10 @@ const labels = {
     hint: 'Try again or open Recent captures in the Melie extension.',
   },
   existing: { text: 'Already in Melie', hint: 'Open the desktop library to edit this capture.' },
+  deleted: {
+    text: 'Save again',
+    hint: 'The previous capture was deleted. Click to save it again.',
+  },
   queued: {
     text: 'Waiting · Retry',
     name: 'Retry Melie capture',
@@ -260,10 +264,12 @@ type Control = { key: string; host: HTMLElement; button: HTMLButtonElement; stat
         appearance(control, 'oversized');
         return;
       }
+      const retry = control.state === 'queued';
       appearance(control, 'saving');
       try {
         const result = await send({
           type: 'social.save',
+          retry,
           capture: {
             title: current.title,
             url: current.url,

@@ -376,7 +376,7 @@ async function startSocket() {
         let data: unknown;
         let captureId: string | undefined;
         if (p.operation === 'capture') {
-          const result = await store.browserCreate(p.payload, p.receiptToken);
+          const result = await store.browserCreate(p.payload, p.receiptToken, p.queuedAt);
           captureId = result.capture.id;
           data = result;
         } else if (p.operation === 'annotate') {
