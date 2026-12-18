@@ -89,6 +89,16 @@ select {
   border-radius: 11px;
   accent-color: var(--accent);
 }
+@media (forced-colors: none) {
+  select {
+    appearance: none;
+    background-image: url("./brand/chevron-down.svg");
+    background-position: right 11px center;
+    background-repeat: no-repeat;
+    padding-right: 32px;
+    text-overflow: ellipsis;
+  }
+}
 textarea {
   resize: vertical;
   line-height: 1.6;
