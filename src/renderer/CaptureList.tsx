@@ -16,6 +16,8 @@ interface Props {
   clearSearch: () => void;
   onSelect: (id: string) => void;
   onCreate: () => void;
+  onEmptyArchive?: () => void;
+  archiveBusy: boolean;
   loadMore: (cursor: string | null) => Promise<void>;
 }
 export function CaptureList({
@@ -32,6 +34,8 @@ export function CaptureList({
   clearSearch,
   onSelect,
   onCreate,
+  onEmptyArchive,
+  archiveBusy,
   loadMore,
 }: Props) {
   const collectionNames = useMemo(
@@ -42,6 +46,16 @@ export function CaptureList({
     <section className={'capture-list ' + (compactReader ? 'reader-open' : '')}>
       <div className="list-heading">
         <h1 title={title}>{title}</h1>
+        {onEmptyArchive && (
+          <button
+            type="button"
+            className="text-button destructive"
+            disabled={archiveBusy}
+            onClick={onEmptyArchive}
+          >
+            Empty archive
+          </button>
+        )}
       </div>
       <div className="list-sort">
         <span>{query ? 'Search results' : 'Recently captured'}</span>

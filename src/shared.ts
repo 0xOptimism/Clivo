@@ -117,6 +117,22 @@ export type ExportSummary = Omit<ExportJob, 'snapshot' | 'destination'>;
 export type RelatedCapture = Pick<Capture, 'id' | 'title' | 'domain' | 'createdAt'> & {
   terms: string[];
 };
+const archiveSnapshotSchema = z.object({
+  count: z.number().int().positive(),
+  fingerprint: z.string().length(64),
+});
+export type ArchiveSnapshot = z.infer<typeof archiveSnapshotSchema>;
+export const archiveDeletionSchema = z.discriminatedUnion('scope', [
+  z
+    .object({
+      scope: z.literal('one'),
+      id: z.string().uuid(),
+      revision: z.number().int().positive(),
+    })
+    .strict(),
+  archiveSnapshotSchema.extend({ scope: z.literal('all') }).strict(),
+]);
+export type ArchiveDeletion = z.infer<typeof archiveDeletionSchema>;
 export type CaptureDetail = { capture: Capture; export: ExportSummary | null };
 export type Page<T> = { items: T[]; nextCursor: string | null; total: number };
 export type ChangeEvent = {

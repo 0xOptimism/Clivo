@@ -14,6 +14,8 @@ export const libraryOperations = [
   'browserAnnotate',
   'update',
   'flag',
+  'archiveSnapshot',
+  'deleteArchived',
   'collections',
   'addCollection',
   'job',

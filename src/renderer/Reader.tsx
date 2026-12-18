@@ -8,6 +8,7 @@ import {
   Folder,
   Link2,
   Star,
+  Trash2,
 } from 'lucide-react';
 import type { AppState, Capture, CaptureDetail, ExportSummary } from '../shared';
 import { RelatedCaptures } from './RelatedCaptures';
@@ -25,6 +26,7 @@ export function Reader({
   data,
   act,
   onSend,
+  onDelete,
   hasPrevious,
   onRelated,
   onBack,
@@ -34,6 +36,7 @@ export function Reader({
   data: AppState;
   act: Action;
   onSend: () => void;
+  onDelete: () => void;
   hasPrevious: boolean;
   onRelated: (id: string) => void;
   onBack: () => void;
@@ -131,6 +134,18 @@ export function Reader({
           >
             {c.archived ? <ArchiveRestore size={17} /> : <Archive size={17} />}
           </button>
+          {c.archived && (
+            <button
+              type="button"
+              className="icon destructive"
+              aria-label="Delete permanently"
+              title={dirty ? 'Save your note before deleting' : 'Delete permanently'}
+              disabled={dirty || latest.revision !== c.revision}
+              onClick={onDelete}
+            >
+              <Trash2 size={17} />
+            </button>
+          )}
         </div>
       </div>
       <div className="reader-content">

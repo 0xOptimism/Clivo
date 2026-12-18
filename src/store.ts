@@ -4,6 +4,7 @@ import { readFile, writeFile, stat } from 'node:fs/promises';
 import { z } from 'zod';
 import { relatedCaptures } from './related';
 import {
+  archiveDeletionSchema,
   captureSchema,
   deliveryFlag,
   notionConfigSchema,
@@ -11,6 +12,7 @@ import {
   updateSchema,
   captureQuerySchema,
   socialIdentity,
+  type ArchiveSnapshot,
   type CaptureQuery,
   type CaptureSummary,
   type CaptureDetail,
@@ -132,6 +134,10 @@ export class Store {
         CREATE TABLE IF NOT EXISTS browser_receipts (id TEXT PRIMARY KEY,captureId TEXT NOT NULL REFERENCES captures(id),tokenHash TEXT NOT NULL);
         PRAGMA user_version=3;`);
       })();
+    this.db.exec(`
+      CREATE INDEX IF NOT EXISTS receipts_capture ON browser_receipts(captureId);
+      CREATE TABLE IF NOT EXISTS deleted_browser_captures (id TEXT PRIMARY KEY);
+    `);
     // An interrupted delivery may already have reached Notion: verify it before any further creation.
     this.db
       .prepare(
@@ -216,10 +222,19 @@ export class Store {
   browserCreate(input: unknown, token?: string) {
     if (token !== undefined) z.string().uuid().parse(token);
     return this.db.transaction(() => {
-      const result = this.create(input, 'browser');
+      const value = captureSchema.parse(input);
+      // A lost acknowledgement can cause the outbox to replay a capture after deletion.
+      if (this.db.prepare('SELECT 1 FROM deleted_browser_captures WHERE id=?').get(value.id))
+        return {
+          capture: { id: value.id, title: 'Deleted capture' },
+          deduplicated: true,
+          editable: false,
+          deleted: true,
+        };
+      const result = this.create(value, 'browser');
       let editable = false;
       if (token) {
-        const id = captureSchema.parse(input).id;
+        const { id } = value;
         const old = this.db.prepare('SELECT tokenHash FROM browser_receipts WHERE id=?').get(id) as
           | { tokenHash: string }
           | undefined;
@@ -286,6 +301,56 @@ export class Store {
   flag(id: string, field: 'starred' | 'archived', value: boolean) {
     this.db.prepare(`UPDATE captures SET ${field}=? WHERE id=?`).run(value ? 1 : 0, id);
     return this.capture(id);
+  }
+  archiveSnapshot(): ArchiveSnapshot {
+    // Bind confirmation to every archived revision without sending the list to the renderer.
+    const hash = createHash('sha256');
+    let count = 0;
+    const rows = this.db.prepare(
+      'SELECT id, revision FROM captures WHERE archived=1 ORDER BY createdAt DESC, id DESC',
+    );
+    for (const row of rows.iterate()) {
+      hash.update(JSON.stringify(row));
+      count++;
+    }
+    return { count, fingerprint: hash.digest('hex') };
+  }
+  deleteArchived(input: unknown) {
+    const target = archiveDeletionSchema.parse(input);
+    return this.db.transaction(() => {
+      if (target.scope === 'all') {
+        const current = this.archiveSnapshot();
+        if (current.count !== target.count || current.fingerprint !== target.fingerprint)
+          throw new Error('The archive changed. Review it before deleting.');
+      }
+      const where = target.scope === 'one' ? 'archived=1 AND id=? AND revision=?' : 'archived=1';
+      const params = target.scope === 'one' ? [target.id, target.revision] : [];
+      const ids = `SELECT id FROM captures WHERE ${where}`;
+      const jobs = `SELECT id FROM exports WHERE captureId IN (${ids})`;
+      if (this.db.prepare(`${jobs} AND state <> 'sent' LIMIT 1`).get(...params))
+        throw new Error(
+          'A Notion export is unfinished. Check delivery in Exports before deleting.',
+        );
+      this.db
+        .prepare(`DELETE FROM settings WHERE key IN (SELECT ? || id FROM (${jobs}))`)
+        .run(deliveryFlag(''), ...params);
+      this.db.prepare(`DELETE FROM exports WHERE captureId IN (${ids})`).run(...params);
+      this.db
+        .prepare(`INSERT OR IGNORE INTO deleted_browser_captures ${ids} AND origin='browser'`)
+        .run(...params);
+      this.db.prepare(`DELETE FROM browser_receipts WHERE captureId IN (${ids})`).run(...params);
+      this.db
+        .prepare(
+          `DELETE FROM captures_fts WHERE rowid IN (SELECT rowid FROM captures WHERE ${where})`,
+        )
+        .run(...params);
+      const { changes } = this.db.prepare(`DELETE FROM captures WHERE ${where}`).run(...params);
+      if (!changes)
+        throw new Error(
+          'This capture changed or is no longer archived. Review it before deleting.',
+        );
+      return changes;
+    })();
   }
   metadata() {
     const counters = this.db
