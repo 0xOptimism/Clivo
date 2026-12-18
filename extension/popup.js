@@ -90,6 +90,7 @@ const sourceNames = { tweet: 'Tweet', reddit: 'Reddit', web: 'Web page' };
 const receiptStates = {
   saved: 'Saved on your Mac',
   existing: 'Already saved · Edit on your Mac',
+  deleted: 'Deleted on your Mac',
   queued: 'Waiting for your Mac',
 };
 
@@ -232,6 +233,7 @@ function saveState(state) {
     saved: 'Saved on your Mac',
     queued: 'Saved in browser',
     existing: 'Already saved',
+    deleted: 'Deleted on your Mac',
   }[state];
   const locked = state !== 'draft';
   for (const field of [$('title'), $('excerpt'), $('note')]) field.readOnly = locked;
@@ -260,7 +262,9 @@ $('capture').addEventListener('submit', async (e) => {
     saveState(r.receipt.state);
     $('extras').open = false;
     $('extras').hidden = true;
-    if (r.receipt.state === 'queued') {
+    if (r.receipt.state === 'deleted') {
+      status('This capture was deleted. Reopen Melie to save it again.');
+    } else if (r.receipt.state === 'queued') {
       status(r.error || 'Open Melie on your Mac to finish saving.', 'waiting');
     } else if (r.receipt.state === 'existing') {
       status('This source is already in your library. Edit it on your Mac.');
@@ -279,8 +283,10 @@ $('retry').addEventListener('click', async () => {
     const queued = $('save').dataset.state === 'queued';
     const r = await send(queued ? { type: 'retry', captureId } : { type: 'retry' });
     const delivered = queued && (!r.waiting || r.capturePending === false);
-    if (delivered) saveState('saved');
-    if (delivered && r.waiting) {
+    if (delivered) saveState(r.captureDeleted ? 'deleted' : 'saved');
+    if ((r.deleted || r.captureDeleted) && !r.waiting) {
+      status('Retry complete. Previously deleted captures stayed deleted.');
+    } else if (delivered && r.waiting) {
       const remaining = r.waiting === 1 ? '1 other capture is' : `${r.waiting} other captures are`;
       status(`${remaining} still waiting for your Mac.`, 'waiting');
     } else if (r.waiting) {

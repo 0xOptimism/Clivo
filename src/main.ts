@@ -129,6 +129,13 @@ async function call(operation: string, payload: Record<string, unknown> = {}) {
       changed({ domain: 'library', captureId: p.id });
       return result;
     }
+    case 'archive.snapshot':
+      return store.archiveSnapshot();
+    case 'archive.delete': {
+      const count = await store.deleteArchived(payload);
+      changed({ domain: 'library' });
+      return count;
+    }
     case 'collection.create': {
       const id = await store.addCollection(z.string().max(80).parse(payload?.name));
       changed({ domain: 'library' });
@@ -369,7 +376,7 @@ async function startSocket() {
         let data: unknown;
         let captureId: string | undefined;
         if (p.operation === 'capture') {
-          const result = await store.browserCreate(p.payload, p.receiptToken);
+          const result = await store.browserCreate(p.payload, p.receiptToken, p.queuedAt);
           captureId = result.capture.id;
           data = result;
         } else if (p.operation === 'annotate') {

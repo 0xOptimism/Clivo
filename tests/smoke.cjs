@@ -89,6 +89,55 @@ async function checkReader(page, excerpt) {
     );
   assert.deepEqual(overflow, [], 'Reader layout overflows horizontally');
 }
+async function checkArchiveDeletion(page) {
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const dialog = page.getByRole('dialog');
+  const confirm = dialog.getByRole('button', { name: 'Delete permanently' });
+  const empty = button('Empty archive');
+  const remove = button('Delete permanently');
+  await page.locator('#search').fill('');
+  await page.locator('.sidebar').getByText('Archive', { exact: true }).click();
+  await page.locator('.capture-row').getByText('Who visits a flower at midnight?').waitFor();
+  assert.equal(await empty.count(), 0);
+  await page.getByLabel('Source type').selectOption('all');
+  await empty.waitFor();
+  await page.locator('#search').fill('midnight');
+  assert.equal(await empty.count(), 0);
+  await page.locator('.capture-row').getByText('Who visits a flower at midnight?').click();
+  const note = page.getByLabel('Your note', { exact: true });
+  const saved = await note.inputValue();
+  await note.fill('Unsaved draft');
+  assert(await remove.isDisabled());
+  await note.fill(saved);
+  await remove.click();
+  await dialog.getByText(/Who visits a flower at midnight/).waitFor();
+  await page.keyboard.press('Escape');
+  await remove.click();
+  await confirm.click();
+  await page.getByText('No matching captures', { exact: true }).waitFor();
+  await page.locator('#search').fill('');
+  await page.getByText('Archive is empty', { exact: true }).waitFor();
+  await page.evaluate(async () => {
+    for (const title of ['First archive', 'Second archive']) {
+      const { id } = await window.melie.call('capture.create', {
+        id: crypto.randomUUID(),
+        title,
+        url: 'https://example.org',
+      });
+      await window.melie.call('capture.flag', { id, field: 'archived', value: true });
+    }
+  });
+  await empty.click();
+  await dialog.getByText(/all 2 archived captures/).waitFor();
+  await button('Cancel').click();
+  await empty.click();
+  await dialog.getByText(/all 2 archived captures/).waitFor();
+  await confirm.click();
+  await page.getByText('Archive is empty', { exact: true }).waitFor();
+  assert.equal(await empty.count(), 0);
+  assert.equal(await page.getByRole('alert').count(), 0);
+  assert.equal(await page.evaluate(async () => (await window.melie.call('capture.list')).total), 3);
+}
 async function checkRelatedCaptures(page) {
   await page.getByRole('button', { name: 'Back to captures', exact: true }).click();
   await page.evaluate(async () => {
@@ -257,6 +306,15 @@ async function checkRelatedCaptures(page) {
     false,
   );
   assert.equal((await host({ version: 1, operation: 'state' })).ok, false);
+  for (const operation of ['archive.snapshot', 'archive.delete']) {
+    const response = await host({
+      version: 1,
+      operation,
+      payload: { scope: 'one', id: nativeInput.id, revision: 1 },
+    });
+    assert.equal(response.ok, false);
+    assert.match(response.error, /not available to the browser/);
+  }
   assert.equal(
     (await host({ version: 1, operation: 'capture.related', payload: { id: nativeInput.id } })).ok,
     false,
@@ -311,6 +369,10 @@ async function checkRelatedCaptures(page) {
   await checkRelatedCaptures(page);
   results.push(
     'Related captures refresh during editing, protect drafts and preserve filtered results',
+  );
+  await checkArchiveDeletion(page);
+  results.push(
+    'Archive deletion protects drafts and filtered views, supports cancellation and preserves active captures',
   );
   assert.deepEqual(consoleErrors, []);
   results.push('No renderer exceptions');

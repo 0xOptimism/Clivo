@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { libraryPath } from '../src/libraryPath';
 import { Store, digest } from '../src/store';
 import { deliver, exportPayload, notionId, NotionError } from '../src/notion';
-import { captureSchema, socialIdentity, type NotionConfig } from '../src/shared';
+import { captureSchema, deliveryFlag, socialIdentity, type NotionConfig } from '../src/shared';
 import { createDatabaseService } from '../src/db-client';
 
 const quoteBlock = z.object({
@@ -622,12 +622,172 @@ test('a repeated social post uses one immutable capture even with a fresh browse
     assert.equal(second.capture.id, first.capture.id);
     assert.deepEqual(Object.keys(second.capture).sort(), ['id', 'title']);
     assert.throws(
+      () => s.browserCreate({ ...sample(), id: otherId }, otherToken),
+      /different content/,
+    );
+    assert.throws(
       () => s.browserContext({ receiptId: otherId, token: otherToken }),
       /not authorized/,
     );
     assert.equal(s.capture(input.id).excerpt, input.excerpt);
     assert.equal(s.capture(input.id).note, input.note);
     assert.equal(s.capturePage().total, 1);
+  }));
+test('permanent deletion requires a current archived capture and never accepts a missing scope', () =>
+  fixture((s) => {
+    const { id } = s.create(sample()).capture;
+    const target = { scope: 'one', id, revision: 1 };
+    assert.throws(() => s.deleteArchived(target), /no longer archived/);
+    s.flag(id, 'archived', true);
+    assert.throws(() => s.deleteArchived({}), z.ZodError);
+    assert.throws(() => s.deleteArchived({ scope: 'all' }), z.ZodError);
+    s.update({ id, revision: 1, collectionId: null, note: 'New revision' });
+    assert.throws(() => s.deleteArchived(target), /changed/);
+    s.flag(id, 'archived', false);
+    assert.throws(() => s.deleteArchived({ ...target, revision: 2 }), /no longer archived/);
+    assert.equal(s.capture(id).note, 'New revision');
+  }));
+test('deleting a browser capture removes local copies and revokes receipts even across retries', () =>
+  fixture((s, file) => {
+    const input = tweet();
+    const token = randomUUID();
+    const { id } = input;
+    s.browserCreate(input, token);
+    const job = s.enqueue(id, 1, config);
+    s.set(deliveryFlag(job.id), true);
+    s.jobState(job.id, 'sent');
+    s.flag(id, 'archived', true);
+    const keep = s.create(sample()).capture;
+    const keepJob = s.enqueue(keep.id, 1, config);
+    s.flag(keep.id, 'archived', true);
+    assert.equal(s.deleteArchived({ scope: 'one', id, revision: 1 }), 1);
+    assert.throws(() => s.capture(id), /not found/);
+    assert.throws(() => s.browserContext({ receiptId: id, token }), /not authorized/);
+    assert.equal(s.db.prepare('SELECT 1 FROM captures_fts WHERE id=?').get(id), undefined);
+    assert.equal(s.get(deliveryFlag(job.id), null), null);
+    assert.deepEqual(s.portable().exports, [keepJob]);
+    assert.deepEqual(
+      s.portable().captures.map((c) => c.id),
+      [keep.id],
+    );
+    s.close();
+    const reopened = new Store(file);
+    try {
+      assert.equal(reopened.browserCreate(input, token).editable, false);
+      assert.equal(reopened.capturePage().total, 0);
+      assert.equal(
+        reopened.browserCreate(
+          { ...input, id: randomUUID() },
+          randomUUID(),
+          new Date(Date.now() + 1).toISOString(),
+        ).deduplicated,
+        false,
+      );
+    } finally {
+      reopened.close();
+    }
+  }));
+test('a duplicate queued before the upgrade cannot revive a deleted post after restart', () =>
+  fixture((s, file) => {
+    const original = tweet();
+    const duplicate = tweet();
+    const token = randomUUID();
+    const queuedAt = new Date().toISOString();
+    s.create(original);
+    // Pre-upgrade duplicate delivery returned the original without storing the second ID.
+    assert.equal(s.create(duplicate, 'browser').capture.id, original.id);
+    s.flag(original.id, 'archived', true);
+    s.deleteArchived({ scope: 'all', ...s.archiveSnapshot() });
+    s.close();
+    const reopened = new Store(file);
+    try {
+      assert.throws(() => reopened.browserCreate(duplicate, token), /Reload the updated/);
+      assert.equal(reopened.browserCreate(duplicate, token, queuedAt).deleted, true);
+      assert.equal(reopened.browserCreate(tweet(), randomUUID(), null).deleted, true);
+      assert.equal(reopened.capturePage().total, 0);
+      const later = new Date(Date.now() + 1).toISOString();
+      assert.equal(reopened.browserCreate(duplicate, token, later).deleted, true);
+      const fresh = tweet();
+      const freshToken = randomUUID();
+      assert.equal(reopened.browserCreate(fresh, freshToken, later).editable, true);
+      assert.throws(() => reopened.browserCreate(fresh, freshToken, queuedAt), /different content/);
+      assert.equal(reopened.browserCreate(fresh, freshToken, later).editable, true);
+      assert.equal(reopened.browserCreate(tweet(), token, queuedAt).deleted, true);
+      assert.equal(reopened.capturePage().total, 1);
+      assert.equal(reopened.capture(fresh.id).excerpt, fresh.excerpt);
+    } finally {
+      reopened.close();
+    }
+  }));
+for (const scope of ['one', 'all'] as const) {
+  test(`archive deletion (${scope}) blocks retries of every deduplicated browser attempt`, () =>
+    fixture((s, file) => {
+      const post = tweet();
+      if (scope === 'one') s.browserCreate(post, randomUUID());
+      else s.create(post);
+      const duplicate = tweet();
+      const token = randomUUID();
+      const legacy = tweet();
+      const result = s.browserCreate(duplicate, token);
+      assert.equal(result.capture.id, post.id);
+      assert.equal(result.editable, false);
+      assert.deepEqual(s.browserCreate(duplicate, token), result);
+      assert.deepEqual(s.browserCreate(legacy), result);
+      assert.throws(() => s.browserContext({ receiptId: duplicate.id, token }), /not authorized/);
+      s.flag(post.id, 'archived', true);
+      s.deleteArchived(
+        scope === 'one' ? { scope, id: post.id, revision: 1 } : { scope, ...s.archiveSnapshot() },
+      );
+      s.close();
+      const reopened = new Store(file);
+      try {
+        assert.equal(reopened.browserCreate(duplicate, token).deleted, true);
+        assert.equal(reopened.browserCreate(legacy).deleted, true);
+        assert.equal(reopened.capturePage().total, 0);
+        assert.equal(
+          reopened.browserCreate(tweet(), randomUUID(), new Date(Date.now() + 1).toISOString())
+            .deduplicated,
+          false,
+        );
+      } finally {
+        reopened.close();
+      }
+    }));
+}
+test('empty archive checks membership and revisions, including rows beyond the first page', () =>
+  fixture((s) => {
+    const active = s.create(sample()).capture;
+    for (let i = 0; i < 45; i++) s.flag(s.create(sample()).capture.id, 'archived', true);
+    const { id } = s.capturePage({ view: 'archive' }).items[0];
+    const before = s.archiveSnapshot();
+    s.update({ id, revision: 1, collectionId: null, note: 'Updated from the browser' });
+    assert.throws(() => s.deleteArchived({ scope: 'all', ...before }), /archive changed/);
+    const updated = s.archiveSnapshot();
+    s.flag(id, 'archived', false);
+    s.flag(active.id, 'archived', true);
+    assert.throws(() => s.deleteArchived({ scope: 'all', ...updated }), /archive changed/);
+    assert.equal(s.deleteArchived({ scope: 'all', ...s.archiveSnapshot() }), 45);
+    assert.equal(s.metadata().counters.archive, 0);
+    assert.equal(s.capturePage({ query: 'browser' }).items[0].id, id);
+    assert.equal(s.db.prepare('SELECT count(*) FROM captures_fts').pluck().get(), 1);
+  }));
+test('unresolved Notion exports on older revisions block the entire archive deletion', () =>
+  fixture((s) => {
+    const { id } = s.create(sample()).capture;
+    const job = s.enqueue(id, 1, config);
+    s.update({ id, revision: 1, note: 'Updated', collectionId: null });
+    s.flag(id, 'archived', true);
+    s.flag(s.create(sample()).capture.id, 'archived', true);
+    const target = { scope: 'all', ...s.archiveSnapshot() };
+    for (const state of ['queued', 'sending', 'verifying', 'needs_attention'] as const) {
+      s.jobState(job.id, state);
+      assert.throws(() => s.deleteArchived(target), /Check delivery/);
+      assert.equal(s.metadata().counters.archive, 2);
+      assert.equal(s.job(job.id).state, state);
+    }
+    s.jobState(job.id, 'sent');
+    assert.equal(s.deleteArchived(target), 2);
+    assert.deepEqual(s.portable().exports, []);
   }));
 test('source type filters compose with collections, pagination and immutable metadata', () =>
   fixture((s) => {

@@ -20,8 +20,9 @@ type Receipt = {
   token: string;
   title: string;
   kind: 'web' | 'tweet' | 'reddit';
-  state: 'queued' | 'saved' | 'existing';
+  state: 'queued' | 'saved' | 'existing' | 'deleted';
   createdAt: string;
+  previous?: { receiptId: string; token: string };
 };
 type OutboxItem = CaptureInput & { _key?: string; _receiptToken?: string };
 let chain = Promise.resolve();
@@ -67,23 +68,19 @@ function database(): Promise<IDBDatabase> {
 }
 async function record<T = unknown>(
   store: string,
-  action: 'list' | 'keys' | 'get' | 'put' | 'delete',
-  item: string | Receipt = '',
+  action: 'list' | 'keys' | 'get' | 'delete',
+  item = '',
 ): Promise<T> {
   const db = await database();
   try {
     return await new Promise<T>((resolve, reject) => {
-      const tx = db.transaction(
-        store,
-        action === 'put' || action === 'delete' ? 'readwrite' : 'readonly',
-      );
+      const tx = db.transaction(store, action === 'delete' ? 'readwrite' : 'readonly');
       const s = tx.objectStore(store);
       let r: IDBRequest;
       if (action === 'list') r = s.getAll();
       else if (action === 'keys') r = s.getAllKeys();
-      else if (action === 'get') r = s.get(item as string);
-      else if (action === 'put') r = s.put(item);
-      else r = s.delete(item as string);
+      else if (action === 'get') r = s.get(item);
+      else r = s.delete(item);
       let result: T;
       r.onsuccess = () => {
         result = r.result;
@@ -96,59 +93,82 @@ async function record<T = unknown>(
     db.close();
   }
 }
-async function queue(capture: CaptureInput, key: string, token: string) {
+// Commit the receipt and its outbox entry together, including on acknowledgement.
+async function writeOutbox(item: OutboxItem | string, receipt?: Receipt) {
   const db = await database();
   try {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(['captures', 'receipts'], 'readwrite');
-      tx.objectStore('captures').put({ ...capture, _key: key, _receiptToken: token });
-      tx.objectStore('receipts').put({
-        key,
-        receiptId: capture.id,
-        token,
-        title: capture.title,
-        kind: capture.source?.kind ?? 'web',
-        state: 'queued',
-        createdAt: new Date().toISOString(),
-      } satisfies Receipt);
+      const captures = tx.objectStore('captures');
+      if (typeof item === 'string') captures.delete(item);
+      else captures.put(item);
+      if (receipt) tx.objectStore('receipts').put(receipt);
       tx.oncomplete = () => resolve();
       tx.onerror = tx.onabort = () =>
-        reject(tx.error || new Error('Could not save in this browser.'));
+        reject(tx.error || new Error('Could not update the browser queue.'));
     });
   } finally {
     db.close();
   }
 }
-const native = (operation: string, payload?: unknown, wake = false, receiptToken?: string) =>
+const native = (
+  operation: string,
+  payload?: unknown,
+  wake = false,
+  receiptToken?: string,
+  queuedAt?: string | null,
+) =>
   chrome.runtime.sendNativeMessage(HOST_NAME, {
     version: 1,
     operation,
     payload,
     wake,
     receiptToken,
+    queuedAt,
   });
 async function flush(wake = false, captureId?: string) {
   let error = '';
+  let deleted = 0;
+  let captureDeleted = false;
   for (const item of await record<OutboxItem[]>('captures', 'list')) {
     const { _key, _receiptToken, ...payload } = item;
     try {
-      const response = await native('capture', payload, wake, _receiptToken);
+      const receipt = _key ? await record<Receipt | undefined>('receipts', 'get', _key) : undefined;
+      // Use the original queue time, never the retry time or a newer receipt for the same post.
+      const matching = receipt?.receiptId === item.id ? receipt : undefined;
+      const response = await native(
+        'capture',
+        payload,
+        wake,
+        _receiptToken,
+        matching?.createdAt ?? null,
+      );
       wake = false;
       if (!response?.ok) {
         error = response?.error || 'Your Mac hasn’t confirmed this capture yet.';
         break;
       }
-      if (_key) {
-        const receipt = await record<Receipt | undefined>('receipts', 'get', _key);
-        if (receipt && receipt.receiptId === item.id) {
-          await record('receipts', 'put', {
-            ...receipt,
-            state: response.data.editable === false ? 'existing' : 'saved',
-            title: response.data.capture.title,
-          });
-        }
+      if (response.data.deleted) {
+        deleted++;
+        if (item.id === captureId) captureDeleted = true;
       }
-      await record('captures', 'delete', item.id);
+      let confirmed: Receipt | undefined;
+      if (matching) {
+        // Only reuse edit credentials if the Mac matched the exact original capture.
+        const { previous, ...current } = matching;
+        const keep = previous && previous.receiptId === response.data.capture.id;
+        confirmed = {
+          ...current,
+          ...(keep ? previous : {}),
+          state: response.data.deleted
+            ? 'deleted'
+            : keep || response.data.editable === true
+              ? 'saved'
+              : 'existing',
+          title: response.data.capture.title,
+        };
+      }
+      await writeOutbox(item.id, confirmed);
     } catch {
       error = 'Saved in this browser. Open Melie on your Mac to finish saving.';
       break;
@@ -162,8 +182,12 @@ async function flush(wake = false, captureId?: string) {
     .filter((r) => r.state !== 'queued')
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   for (const receipt of saved.slice(100)) await record('receipts', 'delete', receipt.key);
+  if (captureId && saved.some((r) => r.receiptId === captureId && r.state === 'deleted'))
+    captureDeleted = true;
   return {
     waiting,
+    deleted,
+    captureDeleted,
     error,
     capturePending: captureId === undefined ? undefined : pendingIds.includes(captureId),
   };
@@ -174,7 +198,8 @@ async function save(input: unknown) {
     ? socialIdentity(capture.url, capture.source).key
     : 'capture:' + capture.id;
   const previous = await record<Receipt | undefined>('receipts', 'get', key);
-  if (previous) {
+  // A delivered social receipt can outlive a permanent deletion on the Mac.
+  if (previous && (!capture.source || previous.state === 'queued')) {
     const result = previous.state === 'queued' ? await flush(true) : { waiting: 0, error: '' };
     return {
       ...result,
@@ -188,7 +213,22 @@ async function save(input: unknown) {
     new TextEncoder().encode(JSON.stringify([...list, capture])).length > 10 * 1024 * 1024
   )
     throw new Error('The browser queue is full. Deliver waiting captures first.');
-  await queue(capture, key, crypto.randomUUID());
+  const token = crypto.randomUUID();
+  await writeOutbox(
+    { ...capture, _key: key, _receiptToken: token },
+    {
+      key,
+      receiptId: capture.id,
+      token,
+      title: capture.title,
+      kind: capture.source?.kind ?? 'web',
+      state: 'queued',
+      createdAt: new Date().toISOString(),
+      ...(previous?.state === 'saved' && {
+        previous: { receiptId: previous.receiptId, token: previous.token },
+      }),
+    },
+  );
   const result = await flush(true);
   return { ...result, receipt: publicReceipt(await record<Receipt>('receipts', 'get', key)) };
 }
@@ -334,6 +374,13 @@ async function handle(m: Record<string, unknown>, sender: chrome.runtime.Message
       collectionId: null,
     });
     if (capture.source?.kind !== site) throw new Error('The post does not belong to this site.');
+    // Another tab, the popup or an alarm may already have drained this attempt.
+    // A Retry click must never start a second save.
+    if (m.retry === true) {
+      const key = socialIdentity(capture.url, capture.source).key;
+      const current = await record<Receipt | undefined>('receipts', 'get', key);
+      if (current?.state !== 'queued') return { state: current?.state ?? 'new' };
+    }
     const { receipt } = await save(capture);
     return { state: receipt.state };
   }

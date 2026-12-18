@@ -6,6 +6,9 @@
   border-right: 1px solid var(--line);
 }
 .list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding: 22px 22px 0;
 }
 .list-heading h1 {

@@ -161,6 +161,17 @@ textarea::placeholder {
   text-decoration: underline;
   text-underline-offset: 0.25em;
 }
+.destructive,
+.icon.destructive:enabled:hover {
+  color: var(--error);
+}
+.primary.destructive {
+  background: var(--error);
+  color: var(--accent-text);
+}
+.primary.destructive:enabled:hover {
+  background: color-mix(in srgb, var(--error) 85%, var(--text));
+}
 .eyebrow {
   color: var(--success);
   font-size: 12px;

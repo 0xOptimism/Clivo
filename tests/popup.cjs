@@ -110,6 +110,21 @@ test('retry delivers a waiting receipt before it can be edited', async (t) => {
   assert(await row.isEnabled());
 });
 
+test('a deleted retry is never reported as a successful save', async (t) => {
+  const page = await popup(t, {
+    save: [{ receipt: { ...receipt, state: 'queued' } }],
+    retry: [{ waiting: 0, deleted: 1, captureDeleted: true, capturePending: false }],
+    recent: [{ receipts: [{ ...receipt, state: 'deleted' }] }],
+  });
+  await page.locator('#save').click();
+  await page.locator('#retry').click();
+  assert.equal(await page.locator('#save').getAttribute('data-state'), 'deleted');
+  assert.match(await page.locator('#status').textContent(), /stayed deleted/);
+  await page.locator('#tab-recent').click();
+  const row = page.locator('#recent-list button');
+  assert.match(await row.textContent(), /Deleted on your Mac/);
+  assert(await row.isDisabled());
+});
 test('partial retries track this capture separately from the rest of the queue', async (t) => {
   const page = await popup(t, {
     save: [{ receipt: { ...receipt, state: 'queued' } }],

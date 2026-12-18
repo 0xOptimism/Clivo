@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Capture } from '../shared';
-import { CaptureModal, Modal } from './CaptureDialog';
+import { CaptureModal, DeleteArchiveDialog, Modal } from './CaptureDialog';
 import { CaptureList } from './CaptureList';
 import { Connections } from './Connections';
 import { ExportHistory } from './ExportHistory';
@@ -37,7 +37,13 @@ function App() {
   const [query, setQuery] = useState('');
   const [trail, setTrail] = useState<string[]>([]);
   const selected = trail.at(-1) ?? null;
-  const [modal, showModal] = useState<'capture' | 'collection' | 'send' | null>(null);
+  const [modal, showModal] = useState<
+    | 'capture'
+    | 'collection'
+    | 'send'
+    | { kind: 'delete'; capture: Pick<Capture, 'id' | 'revision' | 'title'> | null }
+    | null
+  >(null);
   const [dirty, setDirty] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -315,6 +321,12 @@ function App() {
               clearSearch={() => setQuery('')}
               onSelect={(id) => navigateReader([id])}
               onCreate={() => setModal('capture')}
+              onEmptyArchive={
+                data.counters.archive && !query && kind === 'all' && view === 'archive'
+                  ? () => setModal({ kind: 'delete', capture: null })
+                  : undefined
+              }
+              archiveBusy={busy || dirty || library.loading}
               loadMore={library.loadPage}
             />
             <main className={'reader ' + (compactReader ? 'reader-visible' : '')}>
@@ -332,6 +344,7 @@ function App() {
                   data={data}
                   act={act}
                   onSend={() => setModal('send')}
+                  onDelete={() => setModal({ kind: 'delete', capture: detail.capture })}
                   hasPrevious={trail.length > 1}
                   onRelated={followRelated}
                   onBack={readerBack}
@@ -381,6 +394,22 @@ function App() {
           <CheckCircle2 size={17} />
           {message}
         </div>
+      )}
+      {modal && typeof modal === 'object' && (
+        <DeleteArchiveDialog
+          capture={modal.capture}
+          error={error}
+          busy={busy}
+          onClose={() => setModal(null)}
+          onDelete={async (target) => {
+            const count = await act<number>('archive.delete', target);
+            if (!count) return;
+            setTrail([]);
+            setCompactReader(false);
+            setModal(null);
+            setMessage(count === 1 ? 'Capture deleted.' : `${count} captures deleted.`);
+          }}
+        />
       )}
       {modal === 'capture' && (
         <CaptureModal

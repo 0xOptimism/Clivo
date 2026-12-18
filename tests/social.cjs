@@ -269,6 +269,34 @@ async function checkPageBoundary(popup, page, key) {
     .waitFor();
   assert.equal((await detail(appPage, capture.id)).capture.note, capture.note);
   assert.equal((await list(appPage, 'tweet')).total, 1);
+  const live = await popup.evaluate(() =>
+    chrome.runtime.sendMessage({ type: 'editor', key: 'tweet:9001' }),
+  );
+  assert.equal(live.note, capture.note);
+  await appPage.evaluate(async ({ id, revision }) => {
+    await window.melie.call('capture.flag', { id, field: 'archived', value: true });
+    await window.melie.call('archive.delete', { scope: 'one', id, revision });
+  }, capture);
+  await x.reload();
+  await x
+    .locator('[data-melie-post="tweet:9001"]')
+    .getByRole('button', { name: 'Save to Melie' })
+    .click();
+  await x
+    .locator('[data-melie-post="tweet:9001"]')
+    .getByRole('button', { name: 'Edit Melie capture' })
+    .waitFor();
+  const resaved = await list(appPage, 'tweet');
+  assert.equal(resaved.total, 1);
+  assert.notEqual(resaved.items[0].id, capture.id);
+  const fresh = await popup.evaluate(() =>
+    chrome.runtime.sendMessage({ type: 'editor', key: 'tweet:9001' }),
+  );
+  assert.equal(fresh.note, '');
+  assert.equal(fresh.revision, 1);
+  results.push(
+    'A second save preserves live editing and replaces a deleted post with a new editable capture',
+  );
   await x
     .locator('[data-melie-post="tweet:9002"]')
     .getByRole('button', { name: 'Save to Melie' })
@@ -354,6 +382,40 @@ async function checkPageBoundary(popup, page, key) {
   await popup.locator('#tab-recent').click();
   await popup.locator('.receipt').first().waitFor();
   results.push('List refresh errors preserve both save confirmation and editor load errors');
+  // Simulate an older desktop that matched a duplicate but never logged its ID or replied.
+  await worker.evaluate(async () => {
+    await chrome.alarms.clear('clivo-retry');
+    const send = chrome.runtime.sendNativeMessage.bind(chrome.runtime);
+    chrome.runtime.sendNativeMessage = async (host, message) => {
+      if (message.operation === 'capture') {
+        chrome.runtime.sendNativeMessage = send;
+        return { ok: false, error: 'Lost reply' };
+      }
+      return send(host, message);
+    };
+  });
+  await reddit.reload();
+  await reddit.getByRole('button', { name: 'Save to Melie' }).click();
+  await reddit.getByText('Waiting · Retry', { exact: true }).waitFor();
+  await appPage.evaluate(async (id) => {
+    await window.melie.call('capture.flag', { id, field: 'archived', value: true });
+    const snapshot = await window.melie.call('archive.snapshot');
+    await window.melie.call('archive.delete', { scope: 'all', ...snapshot });
+  }, post.id);
+  await popup.locator('#retry').click();
+  await popup.getByText(/Previously deleted captures stayed deleted/).waitFor();
+  assert.equal((await list(appPage, 'reddit')).total, 0);
+  await popup.locator('.receipt[data-state="deleted"]').waitFor();
+  await reddit.getByText('Waiting · Retry', { exact: true }).click();
+  await reddit.getByRole('button', { name: 'Save again' }).waitFor();
+  assert.equal((await list(appPage, 'reddit')).total, 0);
+  await reddit.reload();
+  await reddit.getByRole('button', { name: 'Save to Melie' }).click();
+  await reddit.getByRole('button', { name: 'Edit Melie capture' }).waitFor();
+  const replacement = await list(appPage, 'reddit');
+  assert.equal(replacement.total, 1);
+  assert.notEqual(replacement.items[0].id, post.id);
+  results.push('A pre-deletion Reddit retry stays deleted and a fresh click saves the post again');
   await desktop.close();
   desktop = null;
   await x.evaluate(

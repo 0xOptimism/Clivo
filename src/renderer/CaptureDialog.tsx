@@ -1,17 +1,19 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { AlertCircle, LoaderCircle, Plus, X } from 'lucide-react';
-import type { AppState, CaptureInput } from '../shared';
+import type { AppState, ArchiveDeletion, ArchiveSnapshot, Capture, CaptureInput } from '../shared';
 export function Modal({
   title,
   subtitle,
   error,
   children,
+  busy = false,
   onClose,
 }: {
   title: string;
   subtitle?: string;
   error?: string;
   children: ReactNode;
+  busy?: boolean;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -25,13 +27,28 @@ export function Modal({
     };
   }, []);
   return (
-    <dialog aria-labelledby={titleId} ref={ref} className="modal" onCancel={onClose} closedby="any">
+    <dialog
+      aria-labelledby={titleId}
+      ref={ref}
+      className="modal"
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!busy) onClose();
+      }}
+      closedby="any"
+    >
       <div className="modal-head">
         <div>
           <h2 id={titleId}>{title}</h2>
           {subtitle && <p>{subtitle}</p>}
         </div>
-        <button type="button" className="icon" aria-label="Close dialog" onClick={onClose}>
+        <button
+          type="button"
+          className="icon"
+          aria-label="Close dialog"
+          disabled={busy}
+          onClick={onClose}
+        >
           <X size={19} />
         </button>
       </div>
@@ -45,6 +62,77 @@ export function Modal({
     </dialog>
   );
 }
+export function DeleteArchiveDialog({
+  capture,
+  busy,
+  error,
+  onClose,
+  onDelete,
+}: {
+  capture: Pick<Capture, 'id' | 'revision' | 'title'> | null;
+  busy: boolean;
+  error: string;
+  onClose: () => void;
+  onDelete: (target: ArchiveDeletion) => Promise<void>;
+}) {
+  const [snapshot, setSnapshot] = useState<ArchiveSnapshot | null>(null);
+  const [loadError, setLoadError] = useState('');
+  useEffect(() => {
+    if (capture) return;
+    let current = true;
+    window.melie.call<ArchiveSnapshot>('archive.snapshot').then(
+      (result) => {
+        if (current) setSnapshot(result);
+      },
+      (e: Error) => {
+        if (current) setLoadError(e.message);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [capture]);
+  const count = capture ? 1 : snapshot?.count;
+  const subject = capture
+    ? `“${capture.title}”`
+    : count === 1
+      ? 'the only archived capture'
+      : `all ${count} archived captures`;
+  return (
+    <Modal
+      title={capture ? 'Delete this capture?' : 'Empty archive?'}
+      subtitle={
+        count
+          ? `This permanently deletes ${subject}, including notes and local export history. Backups and Notion pages stay unchanged. You can’t undo this.`
+          : count === 0
+            ? 'The archive is empty.'
+            : 'Checking the archive…'
+      }
+      error={loadError || error}
+      busy={busy}
+      onClose={onClose}
+    >
+      <div className="modal-actions">
+        <button type="button" className="secondary" disabled={busy} onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="primary destructive"
+          disabled={busy || !count}
+          onClick={() => {
+            if (capture)
+              void onDelete({ scope: 'one', id: capture.id, revision: capture.revision });
+            else if (snapshot) void onDelete({ scope: 'all', ...snapshot });
+          }}
+        >
+          {busy ? 'Deleting…' : 'Delete permanently'}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 export function CaptureModal({
   collections,
   defaultCollection,

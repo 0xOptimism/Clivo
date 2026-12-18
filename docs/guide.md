@@ -10,6 +10,16 @@ Press **⌘N** to save a link or passage, **⌘F** to search, and **⌘,** for s
 
 If another editor saves a newer revision while you type, Melie keeps your draft visible. Copy the parts you want to keep, choose **Discard draft and reload**, then merge your changes into the latest note.
 
+### Delete archived captures
+
+Open **Archive** and select a capture. Choose the trash icon next to **Restore from archive**, then **Delete permanently**. To delete everything in Archive, clear the search field, choose **All sources** and click **Empty archive**. Check the count before confirming. It includes captures beyond the current page.
+
+Deletion removes the capture, its note and its local export history. You can’t undo it. Existing backups, files and Notion pages stay unchanged. For unfinished Notion exports, use **Exports → Check delivery** first. If any delivery remains unresolved, Melie cancels the entire deletion.
+
+The extension can still show an old title in **Recent captures**, but its edit token no longer works. To save an X or Reddit post again, reload the post and click **Save to Melie**. This creates a new capture with an empty note.
+
+Melie keeps the random IDs of browser saves that matched the deleted capture. For social posts it also keeps a hash of the platform and post ID and the deletion time. This lets Melie ignore older queued saves even when a previous version didn’t record their IDs. After updating the Mac app, reload the unpacked extension in each browser so it sends the original queue time. Keep it installed to preserve waiting captures.
+
 ### Related captures
 
 Expand **Related captures** below the title to see up to three suggestions, each with the words the two captures share. Choose one to read it, then use the back arrow to return. Your search and filters stay in place. If you have an unsaved note, cancel the prompt and save your draft before leaving.
