@@ -1,6 +1,7 @@
 {
   "name": "melie",
   "productName": "Melie",
+  "macBundleId": "app.melie.desktop",
   "version": "0.2.0",
   "description": "Save web passages, links and notes in a local macOS library.",
   "private": true,
@@ -14,7 +15,7 @@
     "start": "npm run build && electron .",
     "test": "npm run build && ELECTRON_RUN_AS_NODE=1 electron dist-tests/tests.cjs",
     "lint": "biome lint . --diagnostic-level=error",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm test",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run test:distribution",
     "typecheck": "tsc --noEmit",
     "package": "npm run build && node scripts/package.mjs",
     "rebuild": "electron-rebuild -f -w better-sqlite3",
@@ -26,7 +27,12 @@
     "test:social": "node tests/social.cjs",
     "test:cold-wake": "node tests/cold-wake.cjs",
     "format": "biome format --write .",
-    "format:check": "biome format ."
+    "format:check": "biome format .",
+    "test:distribution": "node --test tests/distribution.test.mjs",
+    "dist:mac:check": "node scripts/distribute.mjs check",
+    "dist:mac:preview": "node scripts/distribute.mjs preview",
+    "dist:mac": "node scripts/distribute.mjs release",
+    "dist:mac:resume": "node scripts/distribute.mjs resume"
   },
   "author": "Yannis",
   "license": "MIT",

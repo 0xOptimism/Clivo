@@ -38,6 +38,12 @@ The section stays hidden when there’s no match. Short terms, common words, and
 
 An explicit action can start the packaged app in the background. Scheduled retries cannot. If you move the app, open it at the new location and choose **Connections → Repair bridge**.
 
+### Upgrading from an earlier Mac build
+
+Quit Melie with **⌘Q**, replace the app in its usual location, and open it once before clipping with the app closed. This refreshes the installed browser helper for the new Mac bundle ID. Keep the extension installed in Chrome and Brave so waiting captures and editing receipts survive.
+
+Leave your existing library in place, even if its folder is still named `Clivo`. If macOS asks for Keychain access, confirm that the request comes from the Melie build you installed. If access is denied, check **Connections → Notion**. Your saved connection and pending exports remain on this Mac.
+
 After delivery, the browser keeps a receipt with the title, source type, time, identifiers, and an edit token. **Recent captures** shows the newest 20 receipts. Select a row marked **Saved on your Mac** to edit the note or move the capture to a different collection. The original passage stays unchanged. The extension keeps up to 100 delivered receipts. Older captures remain available in the desktop app.
 
 ### X and Reddit

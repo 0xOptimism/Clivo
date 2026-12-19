@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import './nativeBridge.test';
 import { z } from 'zod';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, readdirSync, writeFileSync } from 'node:fs';

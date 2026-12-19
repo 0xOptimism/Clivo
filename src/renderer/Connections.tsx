@@ -2,7 +2,15 @@ import { useState } from 'react';
 import { ArrowUpRight, Check, CheckCircle2, Link2, LoaderCircle, Monitor } from 'lucide-react';
 import type { AppState, Mapping } from '../shared';
 import type { Action } from './libraryTypes';
+
+const bridgeLabels = {
+  missing: 'Setup needed',
+  repair: 'Repair needed',
+  installed: 'Bridge installed',
+};
+
 export function Connections({ data, act }: { data: AppState; act: Action }) {
+  const bridgeInstalled = data.bridgeStatus === 'installed';
   const [token, setToken] = useState('');
   const [database, setDatabase] = useState('');
   const [sources, setSources] = useState<{ id: string; name: string }[]>([]);
@@ -53,8 +61,8 @@ export function Connections({ data, act }: { data: AppState; act: Action }) {
             <h2>Brave & Chrome</h2>
             <p>Save a passage without leaving your browser.</p>
           </div>
-          <span className={data.bridgeInstalled ? 'badge connected' : 'badge'}>
-            {data.bridgeInstalled ? 'Bridge installed' : 'Setup needed'}
+          <span className={bridgeInstalled ? 'badge connected' : 'badge'}>
+            {bridgeLabels[data.bridgeStatus]}
           </span>
         </div>
         <ol className="setup-steps">
@@ -86,7 +94,7 @@ export function Connections({ data, act }: { data: AppState; act: Action }) {
         <div className="panel-footer">
           <button
             type="button"
-            className={data.bridgeInstalled ? 'secondary' : 'primary'}
+            className={bridgeInstalled ? 'secondary' : 'primary'}
             onClick={() =>
               void act(
                 'bridge.install',
@@ -95,7 +103,7 @@ export function Connections({ data, act }: { data: AppState; act: Action }) {
               )
             }
           >
-            {data.bridgeInstalled ? 'Repair bridge' : 'Install local bridge'}
+            {data.bridgeStatus === 'missing' ? 'Install local bridge' : 'Repair bridge'}
             <Link2 size={14} />
           </button>
         </div>
@@ -109,17 +117,21 @@ export function Connections({ data, act }: { data: AppState; act: Action }) {
             <h2>Notion</h2>
             <p>Send the captures you choose to a database.</p>
           </div>
-          <span className={data.hasToken ? 'badge connected' : 'badge'}>
-            {data.hasToken ? 'Connected' : 'Not connected'}
+          <span className={data.hasToken && !data.notionLocked ? 'badge connected' : 'badge'}>
+            {data.notionLocked ? 'Access needed' : data.hasToken ? 'Connected' : 'Not connected'}
           </span>
         </div>
         {data.hasToken ? (
           <div className="connected-details">
-            <div className="connection-success">
-              <CheckCircle2 size={20} />
+            <div className={data.notionLocked ? 'connection-description' : 'connection-success'}>
+              {!data.notionLocked && <CheckCircle2 size={20} />}
               <div>
                 <strong>{data.config?.label}</strong>
-                <p>New exports go to this destination.</p>
+                <p>
+                  {data.notionLocked
+                    ? 'Melie could not unlock your saved token. Check Keychain access, then quit and reopen Melie. Pending exports will stay queued.'
+                    : 'New exports go to this destination.'}
+                </p>
               </div>
             </div>
             <button

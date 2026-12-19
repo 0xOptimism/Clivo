@@ -86,6 +86,8 @@ The app is at `release/Melie-darwin-arm64/Melie.app`. This is an ad hoc signed d
 
 Closing the window keeps Melie in the menu bar. Press **⌘Q** to quit.
 
+For a local test DMG or a signed and notarized release, follow the [macOS distribution guide](docs/distribution.md).
+
 ## Contribute
 
 What if the page you quoted changes or disappears? [Rewind](https://github.com/0xOptimism/Melie/issues/2) is our plan for saving a readable copy offline and comparing it with later versions.

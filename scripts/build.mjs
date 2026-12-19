@@ -4,6 +4,7 @@ import { build } from 'esbuild';
 import { mkdir, readFile, writeFile, copyFile, cp } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import id from './extension-id.cjs';
+import metadata from '../package.json' with { type: 'json' };
 await mkdir('dist/renderer', { recursive: true });
 await mkdir('dist-tests', { recursive: true });
 const nodeBundle = {
@@ -52,7 +53,9 @@ await build({
   target: 'chrome130',
   minify: true,
 });
-const source = (await readFile('native/Host.swift', 'utf8')).replaceAll('__EXTENSION_ID__', id);
+const source = (await readFile('native/Host.swift', 'utf8'))
+  .replaceAll('__EXTENSION_ID__', id)
+  .replaceAll('__MAC_BUNDLE_ID__', metadata.macBundleId);
 await writeFile('dist/Host.swift', source);
 execFileSync(
   '/usr/bin/xcrun',

@@ -3,16 +3,13 @@ const { mkdtempSync, mkdirSync, writeFileSync } = require('node:fs');
 const { join, resolve } = require('node:path');
 const { tmpdir } = require('node:os');
 const { randomUUID } = require('node:crypto');
-const { testHost } = require('./native-host.cjs');
+const { testHost, packagedBundle } = require('./native-host.cjs');
 const assert = require('node:assert/strict');
 const project = resolve(__dirname, '..');
-if (process.argv.includes('--packaged'))
-  process.env.MELIE_EXECUTABLE = join(
-    project,
-    'release/Melie-darwin-arm64/Melie.app/Contents/MacOS/Melie',
-  );
+const packaged = process.argv.includes('--packaged');
+if (packaged) process.env.MELIE_EXECUTABLE = join(packagedBundle, 'Contents/MacOS/Melie');
 const dataDir = mkdtempSync(join(tmpdir(), 'melie-ui-'));
-const host = testHost();
+const host = testHost({ packaged });
 const results = [];
 let app;
 async function launch() {
@@ -328,7 +325,8 @@ async function checkRelatedCaptures(page) {
   await page.mouse.move(0, 0);
   await page.screenshot({ path: join(project, 'screenshots/library-dark.png') });
   await page.getByRole('button', { name: 'Connections', exact: true }).click();
-  await page.getByText(/^(Setup needed|Bridge installed)$/).waitFor();
+  await page.getByText('Setup needed', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Install local bridge', exact: true }).waitFor();
   await page.mouse.move(0, 0);
   await page.screenshot({ path: join(project, 'screenshots/connections.png') });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();

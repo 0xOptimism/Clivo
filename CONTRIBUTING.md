@@ -73,6 +73,14 @@ The popup tests use headless Chrome with simulated browser APIs. To run them in 
 
 The native browser and social tests require Brave in `/Applications`. They use a temporary profile, synthetic pages, and uniquely named native host registrations that are removed on exit. Run them outside personal capture sessions. The social test grants permissions only to its temporary extension copy. Test reports and screenshots stay in the ignored `screenshots/` directory.
 
+For a bundle identity change, keep a copy of the previous packaged Melie app outside `release/`. Build the current app with `npm run package`, then run the upgrade test with both test apps closed.
+
+```sh
+MELIE_PREVIOUS_BUNDLE="/path/to/previous/Melie.app" node --test tests/bundle-upgrade.cjs
+```
+
+This uses a temporary library, a simulated Notion destination and a mock Keychain. Before distribution, verify the signed upgrade in a separate macOS account with a disposable connection. Confirm Keychain access, browser capture after quitting, and that no empty library replaced the previous one.
+
 ## Open a pull request
 
 Fork the repository and work on a branch. Keep each pull request focused on one change. Describe the behavior you observed, the fix, and how you tested it. If the change fixes a bug, include a regression test when practical.

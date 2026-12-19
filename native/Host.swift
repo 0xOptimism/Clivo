@@ -59,7 +59,9 @@ func wakeApplication(testMode: Bool) -> URL? {
     let config = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
     let path = config["bundlePath"] as? String, path.hasPrefix("/"),
     let bundle = Bundle(url: URL(fileURLWithPath: path)),
-    bundle.bundleIdentifier == "app.clivo.desktop"
+    let identifier = bundle.bundleIdentifier,
+    // An in-place rollback can leave the updated helper beside the previous app.
+    identifier == "__MAC_BUNDLE_ID__" || identifier == "app.clivo.desktop"
   else { return nil }
   let lock = configURL.appendingPathExtension("wake-lock")
   if let attributes = try? FileManager.default.attributesOfItem(atPath: lock.path),
