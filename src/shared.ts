@@ -175,6 +175,7 @@ export type AppState = {
   counters: { all: number; inbox: number; starred: number; archive: number };
   config: NotionConfig | null;
   hasToken: boolean;
+  notionLocked: boolean;
   dataPath: string;
   bridgeInstalled: boolean;
   theme: string;

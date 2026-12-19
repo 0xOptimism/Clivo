@@ -109,17 +109,21 @@ export function Connections({ data, act }: { data: AppState; act: Action }) {
             <h2>Notion</h2>
             <p>Send the captures you choose to a database.</p>
           </div>
-          <span className={data.hasToken ? 'badge connected' : 'badge'}>
-            {data.hasToken ? 'Connected' : 'Not connected'}
+          <span className={data.hasToken && !data.notionLocked ? 'badge connected' : 'badge'}>
+            {data.notionLocked ? 'Access needed' : data.hasToken ? 'Connected' : 'Not connected'}
           </span>
         </div>
         {data.hasToken ? (
           <div className="connected-details">
-            <div className="connection-success">
-              <CheckCircle2 size={20} />
+            <div className={data.notionLocked ? 'connection-description' : 'connection-success'}>
+              {!data.notionLocked && <CheckCircle2 size={20} />}
               <div>
                 <strong>{data.config?.label}</strong>
-                <p>New exports go to this destination.</p>
+                <p>
+                  {data.notionLocked
+                    ? 'Melie could not unlock your saved token. Check Keychain access, then quit and reopen Melie. Pending exports will stay queued.'
+                    : 'New exports go to this destination.'}
+                </p>
               </div>
             </div>
             <button

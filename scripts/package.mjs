@@ -1,4 +1,5 @@
 import { buildMacIcon } from './icons.mjs';
+import metadata from '../package.json' with { type: 'json' };
 import { packager } from '@electron/packager';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -43,7 +44,7 @@ const output = await packager({
     // Ad hoc signatures have no Apple team ID for the bundled Electron framework.
     optionsForFile: () => ({ hardenedRuntime: false, timestamp: 'none' }),
   },
-  appBundleId: 'app.clivo.desktop',
+  appBundleId: metadata.macBundleId,
   appCategoryType: 'public.app-category.productivity',
   ignore: [
     /^\/(?!(?:dist|extension|native|node_modules)(?:\/|$)|(?:LICENSE|package\.json)$).+/,

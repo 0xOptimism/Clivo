@@ -14,18 +14,18 @@ import {
 } from 'electron';
 import { dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { mkdir, writeFile, chmod, unlink, copyFile } from 'node:fs/promises';
+import { mkdir, chmod, unlink } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import { z } from 'zod';
+import { browserManifests, installBridge, refreshInstalledBridge } from './nativeBridge';
 import { libraryPath } from './libraryPath';
 import { createDatabaseService, type DatabaseService } from './db-client';
 import { requester, resolveDestination, inspectSource, deliver } from './notion';
 import {
   MAX_BYTES,
   notionConfigSchema,
-  HOST_NAME,
   webUrl,
   type NotionConfig,
   type AppState,
@@ -37,6 +37,7 @@ declare const MELIE_EXTENSION_ID: string;
 protocol.registerSchemesAsPrivileged([
   { scheme: 'melie', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
+// Keep the Electron name and profile stable across bundle IDs for Keychain and SQLite.
 app.setName('Melie');
 const override = process.env.MELIE_DATA_DIR || process.env.CLIVO_DATA_DIR;
 const database = libraryPath(app.getPath('appData'), override);
@@ -57,23 +58,38 @@ let busy = false;
 let tray: Tray;
 const root = app.getAppPath();
 const extensionPath = join(root, 'extension');
-const hostFile = join(
-  homedir(),
-  'Library/Application Support/Google/Chrome/NativeMessagingHosts',
-  HOST_NAME + '.json',
-);
+const bridge = {
+  directory: join(app.getPath('userData'), 'native'),
+  bundledHelper: join(root, 'native', 'melie-host'),
+  manifests: isolated ? [] : browserManifests(homedir()),
+  extensionId: MELIE_EXTENSION_ID,
+  bundlePath: app.isPackaged && !isolated ? resolve(process.execPath, '../../..') : undefined,
+};
+let bridgeRefreshFailed = false;
+let notionLocked = false;
 const changed = (event: ChangeEvent = { domain: 'all' }) =>
   win && !win.isDestroyed() && win.webContents.send('melie:changed', event);
 async function secret() {
   const value = await store.get('notionSecret', '');
   if (!value) throw new Error('Connect Notion first.');
-  return (await safeStorage.decryptStringAsync(Buffer.from(value, 'base64'))).result;
+  const wasLocked = notionLocked;
+  try {
+    const { result } = await safeStorage.decryptStringAsync(Buffer.from(value, 'base64'));
+    notionLocked = false;
+    return result;
+  } catch {
+    notionLocked = true;
+    throw new Error('Melie could not unlock the Notion token. Check macOS Keychain access.');
+  } finally {
+    if (wasLocked !== notionLocked) changed({ domain: 'settings' });
+  }
 }
 async function state(): Promise<AppState> {
   return {
     ...(await store.metadata()),
     dataPath: app.getPath('userData'),
-    bridgeInstalled: existsSync(hostFile),
+    bridgeInstalled: !bridgeRefreshFailed && bridge.manifests.some((file) => existsSync(file)),
+    notionLocked,
     version: app.getVersion(),
   };
 }
@@ -192,6 +208,7 @@ async function call(operation: string, payload: Record<string, unknown> = {}) {
       const encrypted = await safeStorage.encryptStringAsync(token);
       await store.set('notionSecret', encrypted.toString('base64'));
       await store.set('notionConfig', config);
+      notionLocked = false;
       changed({ domain: 'settings' });
       void workQueue();
       return true;
@@ -201,6 +218,7 @@ async function call(operation: string, payload: Record<string, unknown> = {}) {
         throw new Error('Wait for the current delivery check to finish before disconnecting.');
       await store.set('notionSecret', '');
       await store.set('notionConfig', null);
+      notionLocked = false;
       changed({ domain: 'settings' });
       return true;
     }
@@ -232,40 +250,10 @@ async function call(operation: string, payload: Record<string, unknown> = {}) {
     }
     case 'bridge.install': {
       if (isolated) throw new Error('Bridge installation is disabled in a test library.');
-      const helper = join(root, 'native', 'melie-host');
-      if (!existsSync(helper))
+      if (!existsSync(bridge.bundledHelper))
         throw new Error('Build the native helper before installing the bridge.');
-      const dir = join(app.getPath('userData'), 'native');
-      await mkdir(dir, { recursive: true, mode: 0o700 });
-      const installed = join(dir, 'melie-host');
-      await copyFile(helper, installed);
-      await chmod(installed, 0o700);
-      if (app.isPackaged)
-        await writeFile(
-          join(dir, 'launch.json'),
-          JSON.stringify({ bundlePath: resolve(process.execPath, '../../..') }),
-          { mode: 0o600 },
-        );
-      const manifest = {
-        name: HOST_NAME,
-        description: 'Melie local capture bridge',
-        path: installed,
-        type: 'stdio',
-        allowed_origins: [`chrome-extension://${MELIE_EXTENSION_ID}/`],
-      };
-      const dirs = [
-        join(homedir(), 'Library/Application Support/Google/Chrome/NativeMessagingHosts'),
-        join(
-          homedir(),
-          'Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts',
-        ),
-      ];
-      for (const d of dirs) {
-        await mkdir(d, { recursive: true });
-        await writeFile(join(d, HOST_NAME + '.json'), JSON.stringify(manifest, null, 2), {
-          mode: 0o600,
-        });
-      }
+      await installBridge(bridge);
+      bridgeRefreshFailed = false;
       changed({ domain: 'settings' });
       return true;
     }
@@ -504,6 +492,12 @@ else {
           { label: 'Quit Melie', click: () => app.quit() },
         ]),
       );
+      try {
+        await refreshInstalledBridge(bridge);
+      } catch {
+        // A failed helper upgrade must not block access to the library.
+        bridgeRefreshFailed = true;
+      }
       await startSocket();
       if (backgroundLaunch) app.dock?.hide();
       else createWindow();

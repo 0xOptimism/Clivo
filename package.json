@@ -1,6 +1,7 @@
 {
   "name": "melie",
   "productName": "Melie",
+  "macBundleId": "app.melie.desktop",
   "version": "0.2.0",
   "description": "Save web passages, links and notes in a local macOS library.",
   "private": true,
