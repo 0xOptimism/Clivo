@@ -58,22 +58,33 @@ export function socialIdentity(url: string, source: SocialSource) {
     url: `https://www.reddit.com/${match[1] ? 'r/' + match[1] + '/' : ''}comments/${match[2].toLowerCase()}/`,
   };
 }
+export const NOTE_LIMIT = 5000;
+const noteDocument = z.string().max(160_000).nullable();
 export const captureSchema = z
   .object({
     id: z.string().uuid(),
     title: z.string().trim().min(1).max(500),
     url: webUrl,
     excerpt: z.string().max(20000).default(''),
-    note: z.string().max(5000).default(''),
+    note: z.string().max(NOTE_LIMIT).default(''),
     collectionId: z.string().uuid().nullable().default(null),
     source: socialSourceSchema.nullable().default(null),
   })
   .strict();
+// A missing source belongs only to a standalone desktop note. Keep the native
+// browser contract strict so neither notes nor editor documents enter via the bridge.
+export const desktopCaptureSchema = captureSchema.extend({
+  url: webUrl.nullable(),
+  noteDoc: noteDocument.default(null),
+});
+export type DesktopCaptureInput = z.input<typeof desktopCaptureSchema>;
 export const updateSchema = z
   .object({
     id: z.string().uuid(),
     revision: z.number().int().positive(),
-    note: z.string().max(5000),
+    title: captureSchema.shape.title.optional(),
+    noteDoc: noteDocument.optional(),
+    note: z.string().max(NOTE_LIMIT),
     collectionId: z.string().uuid().nullable(),
   })
   .strict();
@@ -81,10 +92,11 @@ export type CaptureInput = z.input<typeof captureSchema>;
 export type Capture = {
   id: string;
   title: string;
-  url: string;
+  url: string | null;
   domain: string;
   excerpt: string;
   note: string;
+  noteDoc: string | null;
   collectionId: string | null;
   createdAt: string;
   revision: number;
@@ -101,7 +113,7 @@ export const captureQuerySchema = z
     collectionId: z.string().uuid().nullable().default(null),
     limit: z.number().int().min(1).max(100).default(40),
     cursor: z.string().max(1500).nullable().default(null),
-    kind: z.enum(['all', 'web', 'tweet', 'reddit']).default('all'),
+    kind: z.enum(['all', 'note', 'web', 'tweet', 'reddit']).default('all'),
   })
   .strict();
 export type CaptureQuery = z.input<typeof captureQuerySchema>;
@@ -111,7 +123,7 @@ export type CaptureSummary = Pick<
 > & {
   preview: string;
   exportState: ExportJob['state'] | null;
-  kind: 'web' | 'tweet' | 'reddit';
+  kind: 'web' | 'note' | 'tweet' | 'reddit';
 };
 export type ExportSummary = Omit<ExportJob, 'snapshot' | 'destination'>;
 export type RelatedCapture = Pick<Capture, 'id' | 'title' | 'domain' | 'createdAt'> & {

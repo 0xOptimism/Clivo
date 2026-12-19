@@ -1,0 +1,185 @@
+.note-editor {
+  background: var(--input);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  min-width: 0;
+}
+.note-editor:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--selection);
+}
+.format-bar,
+.format-group {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+.format-bar {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 60%, var(--input));
+  border-radius: 14px 14px 0 0;
+}
+.format-bar select {
+  font-size: 13px;
+  font-weight: 580;
+  width: 106px;
+  background-color: transparent;
+  border: 0;
+  padding-block: 5px;
+  padding-left: 8px;
+  border-radius: 7px;
+  color: var(--secondary);
+}
+.format-bar select:hover {
+  background-color: var(--hover);
+}
+.format-group::before {
+  content: "";
+  width: 1px;
+  height: 17px;
+  margin-right: 5px;
+  background: var(--line);
+}
+.format-bar .icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+.format-bar .icon[aria-pressed="true"] {
+  background: var(--selection);
+  color: var(--accent);
+}
+.note-body {
+  position: relative;
+  overflow: auto;
+  max-height: min(440px, 49vh);
+  border-radius: 0 0 14px 14px;
+}
+.note-body .tiptap {
+  outline: none;
+  padding: 15px 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-height: 114px;
+  font-size: 15px;
+  line-height: 1.65;
+  user-select: text;
+  font-variant-ligatures: none;
+  caret-color: var(--accent);
+}
+.note-placeholder {
+  position: absolute;
+  top: 15px;
+  left: 18px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.6;
+  pointer-events: none;
+}
+.note-editor .tiptap > * + * {
+  margin-top: 0.6em;
+}
+.note-editor .tiptap :is(h1, h2, h3) {
+  letter-spacing: -0.025em;
+  margin-top: 1em;
+}
+.note-editor .tiptap h1 {
+  font-size: 1.85em;
+}
+.note-editor .tiptap h2 {
+  font-size: 1.48em;
+}
+.note-editor .tiptap h3 {
+  font-size: 1.2em;
+}
+.note-editor .tiptap > :first-child {
+  margin-top: 0;
+}
+.note-editor :is(ul, ol) {
+  padding-left: 1.5em;
+  margin: 0;
+}
+.note-editor li::marker {
+  color: var(--accent);
+}
+.note-editor blockquote {
+  border-left: 3px solid var(--marigold);
+  color: var(--secondary);
+  padding-left: 1em;
+  margin: 0;
+}
+.note-editor code {
+  padding: 0.1em 0.28em;
+  border-radius: 5px;
+  background: var(--surface-strong);
+  font:
+    0.9em / 1.6 ui-monospace,
+    monospace;
+}
+.note-editor pre {
+  padding: 12px 15px;
+  background: var(--surface);
+  border-radius: 10px;
+  white-space: pre-wrap;
+  margin: 0;
+}
+.note-editor pre code {
+  padding: 0;
+  background: none;
+}
+.note-limit {
+  padding: 0 16px 10px;
+  font-size: 12px;
+  color: var(--error);
+}
+.block-menu {
+  inset: auto;
+  margin: 0;
+  width: 214px;
+  max-height: min(316px, 42vh);
+  overflow-y: auto;
+  border-radius: 13px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  background: var(--input);
+  color: var(--text);
+}
+.block-menu button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 10px;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 530;
+  border-radius: 8px;
+}
+.block-menu kbd {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+.block-menu button:hover {
+  background: var(--hover);
+}
+.block-menu button[aria-selected="true"] {
+  background: var(--selection);
+  color: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .block-menu:popover-open {
+    animation: rise 120ms ease-out;
+  }
+  .note-editor {
+    transition:
+      box-shadow 150ms,
+      border-color 150ms;
+  }
+}

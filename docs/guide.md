@@ -4,11 +4,30 @@
 
 ## Read and organize
 
-Press **⌘N** to save a link or passage, **⌘F** to search, and **⌘,** for settings. Search covers titles, domains, passages, and notes. Results load 40 at a time. Use the source filter to narrow a collection to web pages, tweets, or Reddit posts.
+Press **⌘N** to save a link or passage, **⌘F** to search, and **⌘,** for settings. Search covers titles, domains, passages, and notes. Results load 40 at a time. Use the source filter to narrow a collection to notes, web pages, tweets, or Reddit posts.
 
 **Inbox** holds captures without a collection. Select a capture to read the full text. Edit your note or choose a collection and click **Save note**. The excerpt, original link, and capture time stay attached to the record. Archiving moves the capture out of the active library. You can bring it back from **Archive**.
 
 If another editor saves a newer revision while you type, Melie keeps your draft visible. Copy the parts you want to keep, choose **Discard draft and reload**, then merge your changes into the latest note.
+
+### Write a note
+
+Use **New note** (⌘⇧N) to write without a link. Give the note a title, then press Return to start writing. Click **Save note** or press **⌘S** in the editor. Choose **Notes** in the source filter to see these notes. You can rename a standalone note by editing its title.
+
+Type `/` on a new line to choose a block. Use the arrow keys and Return, or type a command such as `/h2` and press Return. Escape closes the menu. The toolbar also works on notes attached to saved passages.
+
+| To write | At the start of a line, type |
+| --- | --- |
+| Heading 1, 2 or 3 | `#`, `##` or `###` followed by a space |
+| Bullet or numbered list | `-` or `1.` followed by a space |
+| Quote | `>` followed by a space |
+| Code block | Three backticks and a space |
+
+Use **⌘B** for bold, **⌘I** for italics, **⌘⇧S** for strikethrough and **⌘E** for inline code. Notes can contain up to 5,000 characters. Existing plain text stays literal when opened.
+
+Formatting stays in the local library and JSON backup. Markdown export writes headings, lists and emphasis as Markdown. Search and Notion use the text of the note. To keep formatting intact, edit formatted notes in the Mac app. The browser popup can still change their collection.
+
+On the first upgrade Melie makes a `.before-v4-…sqlite` copy beside the library. Older versions of Melie cannot open the upgraded library. Keep the backup if you plan to switch back.
 
 ### Delete archived captures
 

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import './nativeBridge.test';
 import { z } from 'zod';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, mkdirSync, mkdtempSync, rmSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -84,6 +84,147 @@ test('captures survive reopening; a repeated ID is durable and a conflicting pay
       reopened.close();
     }
   }));
+test('standalone notes retain formatting, searchable text and title across export and restore', () =>
+  fixture(async (s, file) => {
+    const noteDoc = JSON.stringify({
+      type: 'doc',
+      content: [
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Research' }] },
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'Résumé', marks: [{ type: 'bold' }] }],
+        },
+      ],
+    });
+    const note = 'Research\nRésumé';
+    const input = {
+      id: randomUUID(),
+      url: null,
+      title: 'Draft',
+      note,
+      noteDoc,
+      collectionId: null,
+    };
+    const c = s.create(input).capture;
+    assert.equal(c.url, null);
+    assert.equal(s.capturePage({ kind: 'web' }).total, 0);
+    const page = s.capturePage({ query: 'resume', kind: 'note' });
+    assert.equal(page.items[0].preview, note);
+    assert(!('noteDoc' in page.items[0]));
+    assert.throws(() => s.browserCreate(input, randomUUID()));
+    assert.throws(() => s.create({ ...input, id: randomUUID(), excerpt: 'fake' }));
+    assert.throws(
+      () => s.create({ ...input, id: randomUUID(), note: 'different' }),
+      /does not match/,
+    );
+    const { id, revision } = c;
+    const updated = s.update({
+      id,
+      revision,
+      title: 'Field journal',
+      note,
+      noteDoc,
+      collectionId: null,
+    });
+    assert.equal(updated.revision, 2);
+    assert.equal(s.capturePage({ query: 'journal' }).total, 1);
+    const payload = exportPayload(randomUUID(), updated, '', {
+      ...config,
+      mapping: { ...config.mapping, url: 'URL' },
+    });
+    assert(!('URL' in payload.properties));
+    assert(!JSON.stringify(payload.children).includes('Link only'));
+    const output = file + '.json';
+    await s.exportFile(output);
+    const markdown = readFileSync(file + '.md', 'utf8');
+    assert.match(markdown, /# Field journal\n\n## Research\n\n\*\*Résumé\*\*/);
+    assert(!markdown.includes('Source:'));
+    const copy = new Store(':memory:');
+    try {
+      await copy.restoreFile(output);
+      assert.deepEqual(copy.capture(id), updated);
+    } finally {
+      copy.close();
+    }
+  }));
+
+test('an invalid block in a JSON backup cannot make a partially restored library', () =>
+  fixture((s) => {
+    const data = s.portable();
+    const [valid, invalid] = [sample(), sample()].map((item) => s.create(item).capture);
+    const copy = new Store(':memory:');
+    try {
+      for (const block of [
+        { type: 'heading', attrs: { level: 4 } },
+        { type: 'codeBlock', attrs: { language: ['js'] } },
+        {
+          type: 'orderedList',
+          attrs: { start: 'one' },
+          content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }],
+        },
+      ]) {
+        const noteDoc = JSON.stringify({ type: 'doc', content: [block] });
+        assert.throws(
+          () => copy.restore({ ...data, captures: [valid, { ...invalid, note: '', noteDoc }] }),
+          /heading level|code block language|numbered list/,
+        );
+        assert.equal(copy.capturePage().total, 0);
+      }
+    } finally {
+      copy.close();
+    }
+  }));
+
+test('formatting alone creates a revision and a browser edit cannot flatten it or change the source', () =>
+  fixture((s) => {
+    const token = randomUUID();
+    const input = { ...sample(), note: 'One line' };
+    const { id } = input;
+    s.browserCreate(input, token);
+    const noteDoc = JSON.stringify({
+      type: 'doc',
+      content: [
+        { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: input.note }] },
+      ],
+    });
+    const update = { id, revision: 1, note: input.note, collectionId: null };
+    assert.throws(() => s.update({ ...update, title: 'Fake title' }), /source title/);
+    assert.throws(() => s.update({ ...update, noteDoc: '{"type":"script"}' }));
+    const result = s.update({ ...update, noteDoc });
+    assert.equal(result.revision, 2);
+    assert.equal(result.excerpt, input.excerpt);
+    const receipt = { receiptId: id, token };
+    assert(!('noteDoc' in s.browserContext(receipt)));
+    const edit = {
+      ...receipt,
+      revision: 2,
+      collectionId: s.addCollection('Research'),
+      note: input.note,
+    };
+    assert.throws(() => s.browserAnnotate({ ...edit, note: 'Replacement' }), /formatted note/);
+    s.browserAnnotate(edit);
+    assert.equal(s.capture(id).noteDoc, noteDoc);
+    assert.equal(s.capture(id).collectionId, edit.collectionId);
+    assert.equal(s.update({ ...update, revision: 3, noteDoc: null }).noteDoc, null);
+  }));
+
+test('a v3 desktop library is backed up before enabling formatting and leaves literal notes intact', () =>
+  fixture(async (s, file) => {
+    const original = { ...sample(), note: '# untouched\n**literal** <b>HTML</b>' };
+    const c = s.create(original).capture;
+    s.db.exec('ALTER TABLE captures DROP COLUMN noteDoc; PRAGMA user_version=3;');
+    s.close();
+    const db = createDatabaseService(file, join(__dirname, '../dist/db-worker.cjs'));
+    try {
+      await db.ready;
+      assert.deepEqual((await db.captureDetail(c.id)).capture, c);
+      assert.equal((await db.create(original)).deduplicated, true);
+      assert(readdirSync(join(file, '..')).some((name) => name.includes('.before-v4-')));
+    } finally {
+      await db.close();
+    }
+  }));
+
 test('a note update preserves immutable source and rejects a stale revision', () =>
   fixture((s) => {
     const c = s.create(sample()).capture;
@@ -547,7 +688,7 @@ test('worker migration backs up legacy libraries and rebuilds mismatched FTS row
     assert.equal((await database.capturePage({ query: 'Other' })).items[0].id, second.id);
     assert.deepEqual((await database.captureDetail(first.id)).capture, first);
     assert.equal((await database.job(job.id)).snapshot, job.snapshot);
-    const backup = readdirSync(dir).find((name) => name.includes('.before-v3-'));
+    const backup = readdirSync(dir).find((name) => name.includes('.before-v4-'));
     assert(backup);
     const copy = new Store(join(dir, backup));
     try {
@@ -926,7 +1067,7 @@ test('v2 libraries migrate with unchanged source fields, IDs, legacy hashes and 
     assert.deepEqual((await db.captureDetail(input.id)).capture, capture);
     assert.equal((await db.browserCreate(input)).deduplicated, true);
     assert.equal((await db.job(job.id)).snapshot, job.snapshot);
-    assert(readdirSync(dir).some((name) => name.includes('.before-v3-')));
+    assert(readdirSync(dir).some((name) => name.includes('.before-v4-')));
   } finally {
     await db.close();
     rmSync(dir, { recursive: true, force: true });

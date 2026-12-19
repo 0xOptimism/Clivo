@@ -10,7 +10,14 @@ import {
   Star,
   Trash2,
 } from 'lucide-react';
-import type { AppState, Capture, CaptureDetail, ExportSummary } from '../shared';
+import {
+  NOTE_LIMIT,
+  type AppState,
+  type Capture,
+  type CaptureDetail,
+  type ExportSummary,
+} from '../shared';
+import { NoteEditor } from './NoteEditor';
 import { RelatedCaptures } from './RelatedCaptures';
 import { date, relative, type Action } from './libraryTypes';
 const deliveryLabels: Record<ExportSummary['state'], string> = {
@@ -20,6 +27,13 @@ const deliveryLabels: Record<ExportSummary['state'], string> = {
   sent: 'Sent',
   needs_attention: 'Needs attention',
 };
+
+function captureLabel(capture: Capture) {
+  if (!capture.url) return 'Note';
+  if (capture.source?.kind === 'tweet') return 'Tweet';
+  if (capture.source?.kind === 'reddit') return 'Reddit post';
+  return capture.excerpt ? 'Web excerpt' : 'Saved link';
+}
 
 export function Reader({
   detail: { capture: c, export: job },
@@ -42,31 +56,46 @@ export function Reader({
   onBack: () => void;
   onDirty: (value: boolean) => void;
 }) {
-  type Note = Pick<Capture, 'revision' | 'note' | 'collectionId'>;
+  type Note = Pick<Capture, 'revision' | 'title' | 'note' | 'noteDoc' | 'collectionId'>;
+  const standalone = c.url === null;
   const [draft, setDraft] = useState<Note | null>(null);
-  const [committed, setCommitted] = useState<Note | null>(null);
+  const [committed, setCommitted] = useState<(Note & { editorKey: number }) | null>(null);
   const [saving, setSaving] = useState(false);
   const latest = committed && committed.revision > c.revision ? committed : c;
   const current = draft ?? latest;
+  // Preserve the caret and undo history on our own saves. An external revision
+  // starts a fresh editor only when there is no draft or the user discards it.
+  const editorKey =
+    committed?.revision === current.revision ? committed.editorKey : current.revision;
   const dirty = draft !== null;
   const conflict = draft !== null && draft.revision !== latest.revision;
   const backLabel = hasPrevious ? 'Back to previous capture' : 'Back to captures';
 
-  function edit(note: string, collectionId: string | null) {
-    if (note === latest.note && collectionId === latest.collectionId) {
+  const invalid = current.note.length > NOTE_LIMIT || !current.title.trim();
+  function edit(changes: Partial<Omit<Note, 'revision'>>) {
+    const { revision, title, note, noteDoc, collectionId } = { ...current, ...changes };
+    if (
+      title === latest.title &&
+      note === latest.note &&
+      noteDoc === latest.noteDoc &&
+      collectionId === latest.collectionId
+    )
       setDraft(null);
-    } else {
-      setDraft({ revision: current.revision, note, collectionId });
-    }
+    else setDraft({ revision, title, note, noteDoc, collectionId });
   }
 
   async function save() {
-    if (!draft || conflict || saving) return;
+    if (!draft || conflict || saving || invalid) return;
     setSaving(true);
     try {
-      const result = await act<Capture>('capture.update', { id: c.id, ...draft }, 'Note saved.');
+      const { title, ...changes } = draft;
+      const result = await act<Capture>(
+        'capture.update',
+        { id: c.id, ...changes, ...(standalone && { title }) },
+        'Note saved.',
+      );
       if (result) {
-        setCommitted(result);
+        setCommitted({ ...result, editorKey });
         setDraft(null);
       }
     } finally {
@@ -98,15 +127,7 @@ export function Reader({
         >
           <ArrowLeft size={17} />
         </button>
-        <span className="eyebrow">
-          {c.source?.kind === 'tweet'
-            ? 'Tweet'
-            : c.source?.kind === 'reddit'
-              ? 'Reddit post'
-              : c.excerpt
-                ? 'Web excerpt'
-                : 'Saved link'}
-        </span>
+        <span className="eyebrow">{captureLabel(c)}</span>
         <div className="toolbar-actions">
           <button
             type="button"
@@ -149,23 +170,38 @@ export function Reader({
         </div>
       </div>
       <div className="reader-content">
-        <h1>{c.title}</h1>
-        <div className="reader-meta">
-          <strong>{c.source?.author || c.domain}</strong>
-          {c.source?.community && <span>{c.source.community}</span>}
-          {c.source?.publishedAt ? (
-            <span>Posted {date(c.source.publishedAt)}</span>
-          ) : c.source?.publishedLabel ? (
-            <span>{c.source.publishedLabel}</span>
-          ) : null}
-          <span>·</span>
-          <time dateTime={c.createdAt}>{relative(c.createdAt)}</time>
-          <button type="button" onClick={() => void act('open.url', { url: c.url })}>
-            Open original <ArrowUpRight size={13} />
-          </button>
-        </div>
+        {standalone ? (
+          <input
+            className="note-title"
+            aria-label="Note title"
+            value={current.title}
+            placeholder="Untitled note"
+            maxLength={500}
+            required
+            disabled={saving}
+            onChange={(event) => edit({ title: event.target.value })}
+          />
+        ) : (
+          <h1>{c.title}</h1>
+        )}
+        {!standalone && (
+          <div className="reader-meta">
+            <strong>{c.source?.author || c.domain}</strong>
+            {c.source?.community && <span>{c.source.community}</span>}
+            {c.source?.publishedAt ? (
+              <span>Posted {date(c.source.publishedAt)}</span>
+            ) : c.source?.publishedLabel ? (
+              <span>{c.source.publishedLabel}</span>
+            ) : null}
+            <span>·</span>
+            <time dateTime={c.createdAt}>{relative(c.createdAt)}</time>
+            <button type="button" onClick={() => void act('open.url', { url: c.url })}>
+              Open original <ArrowUpRight size={13} />
+            </button>
+          </div>
+        )}
         <RelatedCaptures captureId={c.id} onSelect={onRelated} />
-        {c.excerpt ? (
+        {standalone ? null : c.excerpt ? (
           <blockquote className={c.excerpt.length <= 280 ? 'source-quote short' : 'source-quote'}>
             {c.excerpt}
           </blockquote>
@@ -176,7 +212,11 @@ export function Reader({
           </div>
         )}
         <div className="note-header">
-          <label htmlFor="reader-note">Your note</label>
+          {standalone ? (
+            <time dateTime={c.createdAt}>{relative(c.createdAt)}</time>
+          ) : (
+            <strong>Your note</strong>
+          )}
           <span role="status" className={conflict ? 'conflict' : dirty ? '' : 'success'}>
             {!dirty && <CheckCircle2 size={13} />}
             {conflict
@@ -186,15 +226,13 @@ export function Reader({
                 : 'Saved locally'}
           </span>
         </div>
-        <textarea
-          id="reader-note"
-          className="reader-note"
-          rows={4}
-          maxLength={5000}
-          value={current.note}
+        <NoteEditor
+          key={editorKey}
+          label="Your note"
+          value={current}
           disabled={saving}
-          onChange={(e) => edit(e.target.value, current.collectionId)}
-          placeholder="What caught your eye?"
+          onChange={edit}
+          onSave={save}
         />
         <div className="note-actions">
           <label className="collection-select">
@@ -203,7 +241,7 @@ export function Reader({
               aria-label="Capture collection"
               value={current.collectionId ?? ''}
               disabled={saving}
-              onChange={(e) => edit(current.note, e.target.value || null)}
+              onChange={(e) => edit({ collectionId: e.target.value || null })}
             >
               <option value="">Inbox</option>
               {data.collections.map((x) => (
@@ -222,7 +260,7 @@ export function Reader({
               <button
                 type="button"
                 className="primary"
-                disabled={saving}
+                disabled={saving || invalid}
                 onClick={() => void save()}
               >
                 {saving ? 'Saving…' : 'Save note'}
@@ -230,16 +268,18 @@ export function Reader({
             )
           )}
         </div>
-        <div className="provenance">
-          <span className="status-dot" />
-          {c.origin === 'browser' ? 'Captured from your browser' : 'Added by you'}
-          <span>·</span>
-          {c.source
-            ? 'Visible post text preserved'
-            : c.excerpt
-              ? 'Original excerpt preserved'
-              : 'Link only'}
-        </div>
+        {!standalone && (
+          <div className="provenance">
+            <span className="status-dot" />
+            {c.origin === 'browser' ? 'Captured from your browser' : 'Added by you'}
+            <span>·</span>
+            {c.source
+              ? 'Visible post text preserved'
+              : c.excerpt
+                ? 'Original excerpt preserved'
+                : 'Link only'}
+          </div>
+        )}
       </div>
       <footer className="reader-footer">
         <div>

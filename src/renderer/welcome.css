@@ -48,11 +48,11 @@
   max-width: 480px;
 }
 .first-capture h1 {
-  font-size: clamp(41px, 5.85cqw, 70px);
+  font-size: clamp(27px, 4.35cqw, 52px);
 }
 .first-capture em {
   display: block;
-  font-size: 1.25em;
+  font-size: 1.12em;
   margin-top: 0.11em;
 }
 .first-capture p {
@@ -72,9 +72,6 @@
   aspect-ratio: 1.1;
 }
 @container (max-width: 800px) {
-  .first-capture h1 {
-    font-size: 5.8cqw;
-  }
   .first-capture .meadow {
     aspect-ratio: 0.85;
   }

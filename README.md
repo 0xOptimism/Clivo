@@ -20,6 +20,10 @@
   <img src="docs/library.png" width="100%" alt="Melie showing a saved passage about a garden at dusk, its source, and a separate personal note">
 </picture>
 
+## Write a note
+
+Choose **New note** (⌘⇧N) to write without a source link. Type `/` at the start of a paragraph to pick a block, or type `##` followed by a space for a heading. Press **⌘S** in the editor to save. The same [formatting tools](docs/guide.md#write-a-note) work on notes attached to web captures.
+
 ## From a passage to an idea
 
 Select a few lines in your browser and press **⌘⇧Y**. Add a thought while it’s fresh. Melie keeps the original words intact, even as your notes change.

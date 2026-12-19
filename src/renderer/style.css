@@ -229,8 +229,20 @@ svg.star-filled {
 .search {
   -webkit-app-region: no-drag;
 }
-.new-capture {
+.create-actions {
+  display: flex;
+  gap: 9px;
   justify-self: end;
+}
+@media (max-width: 930px) {
+  .create-actions .new-note {
+    padding-inline: 10px;
+  }
+  .new-note span {
+    display: none;
+  }
+}
+.new-capture {
   padding-inline: 18px;
 }
 .search {

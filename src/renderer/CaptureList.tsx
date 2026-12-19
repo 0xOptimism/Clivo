@@ -1,7 +1,18 @@
 import { useMemo } from 'react';
-import { CheckCircle2, Folder, Globe, Inbox, MessageCircle, Search, Star } from 'lucide-react';
+import {
+  CheckCircle2,
+  FileText,
+  Folder,
+  Globe,
+  Inbox,
+  MessageCircle,
+  Search,
+  Star,
+} from 'lucide-react';
 import type { AppState, CaptureSummary, Page } from '../shared';
 import { relative, type SourceKind, type View } from './libraryTypes';
+const sourceLabels = { note: 'Note', tweet: 'Tweet', reddit: 'Reddit' };
+
 interface Props {
   page: Page<CaptureSummary>;
   collections: AppState['collections'];
@@ -38,6 +49,7 @@ export function CaptureList({
   archiveBusy,
   loadMore,
 }: Props) {
+  const noun = kind === 'note' ? 'note' : 'capture';
   const collectionNames = useMemo(
     () => new Map(collections.map(({ id, name }) => [id, name])),
     [collections],
@@ -65,6 +77,7 @@ export function CaptureList({
           onChange={(e) => setKind(e.target.value as typeof kind)}
         >
           <option value="all">All sources</option>
+          <option value="note">Notes</option>
           <option value="tweet">Tweets</option>
           <option value="reddit">Reddit</option>
           <option value="web">Web pages</option>
@@ -81,19 +94,21 @@ export function CaptureList({
           >
             <div className="row-top">
               <span className="row-domain">
-                {c.kind === 'web' ? <Globe size={13} /> : <MessageCircle size={13} />}
+                {c.kind === 'note' ? (
+                  <FileText size={13} />
+                ) : c.kind === 'web' ? (
+                  <Globe size={13} />
+                ) : (
+                  <MessageCircle size={13} />
+                )}
                 <span>
-                  {c.kind === 'tweet'
-                    ? 'Tweet'
-                    : c.kind === 'reddit'
-                      ? 'Reddit'
-                      : c.domain.replace(/^www\./, '')}
+                  {c.kind === 'web' ? c.domain.replace(/^www\./, '') : sourceLabels[c.kind]}
                 </span>
               </span>
               <time dateTime={c.createdAt}>{relative(c.createdAt)}</time>
             </div>
             <h2>{c.title}</h2>
-            <p>{c.preview || 'Link only'}</p>
+            <p>{c.preview || (c.kind === 'note' ? 'Empty note' : 'Link only')}</p>
             <div className="row-footer">
               <span>
                 {c.collectionId ? (
@@ -165,7 +180,7 @@ export function CaptureList({
         {loading
           ? 'Loading captures…'
           : page.items.length
-            ? `${page.items.length} of ${page.total} captures`
+            ? `${page.items.length} of ${page.total} ${noun}${page.total === 1 ? '' : 's'}`
             : null}
       </div>
     </section>

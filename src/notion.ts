@@ -113,19 +113,19 @@ export function exportPayload(id: string, c: Capture, collection: string, config
     [config.mapping.title]: { title: rich(c.title) },
     [config.mapping.exportId]: { rich_text: rich(id) },
   };
-  if (config.mapping.url) p[config.mapping.url] = { url: c.url };
+  if (config.mapping.url && c.url) p[config.mapping.url] = { url: c.url };
   if (config.mapping.date) p[config.mapping.date] = { date: { start: c.createdAt } };
   if (config.mapping.collection) p[config.mapping.collection] = { rich_text: rich(collection) };
   const children = [
     block(
       'paragraph',
-      `Source: ${c.url}\nCaptured: ${c.createdAt}\nOrigin: ${c.origin}\nRevision: ${c.revision}`,
+      `${c.url ? 'Source: ' + c.url + '\n' : ''}Captured: ${c.createdAt}\nOrigin: ${c.origin}\nRevision: ${c.revision}`,
     ),
   ];
   if (c.excerpt) children.push(block('quote', c.excerpt));
-  else children.push(block('paragraph', 'Link only — no article text was captured.'));
+  else if (c.url) children.push(block('paragraph', 'Link only — no article text was captured.'));
   if (c.note) {
-    children.push(block('heading_2', 'Why I saved this'));
+    if (c.url) children.push(block('heading_2', 'Why I saved this'));
     children.push(block('paragraph', c.note));
   }
   if (collection) children.push(block('paragraph', 'Collection: ' + collection));
