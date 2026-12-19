@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import {
   chmod,
   mkdtemp,
@@ -19,6 +20,16 @@ import {
   installBridge,
   refreshInstalledBridge,
 } from '../src/nativeBridge';
+
+test('the compiled browser helper targets macOS 13 on Apple silicon', () => {
+  const build = execFileSync(
+    '/usr/bin/xcrun',
+    ['vtool', '-arch', 'arm64', '-show-build', 'native/melie-host'],
+    { encoding: 'utf8' },
+  );
+  assert.match(build, /^\s*platform\s+MACOS\s*$/m);
+  assert.match(build, /^\s*minos\s+13\.0(?:\.0)?\s*$/m);
+});
 
 async function fixture(t: TestContext) {
   const home = await mkdtemp(join(tmpdir(), 'melie-upgrade-'));
