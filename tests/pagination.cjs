@@ -44,7 +44,7 @@ let app;
   await page.locator('.capture-row').first().click();
   await page.getByLabel('Your note', { exact: true }).waitFor();
   assert.equal(
-    await page.getByLabel('Your note', { exact: true }).inputValue(),
+    await page.getByLabel('Your note', { exact: true }).textContent(),
     'A note explaining why this matters. '.repeat(20),
   );
   assert(

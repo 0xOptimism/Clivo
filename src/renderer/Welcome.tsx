@@ -1,25 +1,19 @@
 import { useState } from 'react';
-import { ArrowUpRight, Plus } from 'lucide-react';
+import { ArrowUpRight, SquarePen } from 'lucide-react';
 
-export function FirstCapture({
-  onCreate,
-  onConnect,
-}: {
-  onCreate: () => void;
-  onConnect: () => void;
-}) {
+export function FirstCapture({ onCreate, onWrite }: { onCreate: () => void; onWrite: () => void }) {
   return (
     <div className="reader-welcome first-capture">
       <div className="welcome-copy">
         <h1>
-          Keep the lines <em>you love.</em>
+          A second memory <em>for curious minds.</em>
         </h1>
-        <p>Save a passage from the web, add a thought, and find both on your Mac.</p>
-        <button type="button" className="primary" onClick={onCreate}>
-          <Plus size={17} /> Add your first capture
+        <p>Save what inspires you. Rediscover what you forgot. Yours, privately, on your Mac.</p>
+        <button type="button" className="primary" onClick={onWrite}>
+          <SquarePen size={17} /> Write your first note
         </button>
-        <button type="button" className="text-button" onClick={onConnect}>
-          Set up browser capture <ArrowUpRight size={14} />
+        <button type="button" className="text-button" onClick={onCreate}>
+          Save a link or passage <ArrowUpRight size={14} />
         </button>
       </div>
       <Meadow />
@@ -36,14 +30,14 @@ export function ReaderWelcome({ empty }: { empty: boolean }) {
             <h1>
               Keep the lines <em>you love.</em>
             </h1>
-            <p>Press ⌘N to save a passage or a link.</p>
+            <p>Press ⌘⇧N to write a note or ⌘N to save a link.</p>
           </>
         ) : (
           <>
             <h1>
               Select <em>a capture</em>
             </h1>
-            <p>Choose a passage or link to read it and edit your note.</p>
+            <p>Choose a note, passage or link to open it.</p>
           </>
         )}
       </div>

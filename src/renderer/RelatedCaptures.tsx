@@ -58,7 +58,7 @@ export function RelatedCaptures({
       {matches.map((match) => (
         <button type="button" key={match.id} onClick={() => onSelect(match.id)}>
           <span className="related-source">
-            {match.domain} · {relative(match.createdAt)}
+            {match.domain || 'Note'} · {relative(match.createdAt)}
           </span>
           <strong>{match.title}</strong>
           <span>In common · {match.terms.join(' · ')}</span>

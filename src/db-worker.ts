@@ -1,5 +1,5 @@
 import { parentPort, workerData } from 'node:worker_threads';
-import { Store } from './store';
+import { Store, LIBRARY_VERSION } from './store';
 import Database from 'better-sqlite3';
 import { existsSync } from 'node:fs';
 
@@ -13,8 +13,10 @@ async function start() {
     if (existsSync(workerData.file)) {
       const previous = new Database(workerData.file);
       try {
-        if ((previous.pragma('user_version', { simple: true }) as number) < 3)
-          await previous.backup(workerData.file + '.before-v3-' + Date.now() + '.sqlite');
+        if ((previous.pragma('user_version', { simple: true }) as number) < LIBRARY_VERSION)
+          await previous.backup(
+            workerData.file + '.before-v' + LIBRARY_VERSION + '-' + Date.now() + '.sqlite',
+          );
       } finally {
         previous.close();
       }

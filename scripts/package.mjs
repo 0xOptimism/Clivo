@@ -82,7 +82,7 @@ export async function packageMac(out, identity) {
       /^\/native\/(?!melie-host$).+/,
       /^\/extension\/(?!(?:(?:icons|brand)(?:\/|$)|manifest\.json$|(?:background|social|popup)\.js$|popup\.html$|(?:tokens|fonts|popup)\.css$)).+/,
       // esbuild bundles JS dependencies. Keep their notices and the native SQLite runtime.
-      /^\/node_modules\/(?:react|react-dom|scheduler|lucide-react|zod|node-addon-api)\/(?!LICENSE(?:\.\w+)?$|package\.json$)/i,
+      /^\/node_modules\/(?!better-sqlite3\/)(?:@[^/]+\/)?[^@/][^/]*\/(?!LICENSE(?:\.\w+)?$|package\.json$)/i,
       /^\/node_modules\/better-sqlite3\/(?!(?:lib|prebuilds)(?:\/|$)|(?:LICENSE|package\.json)$)/,
       /^\/node_modules\/better-sqlite3\/prebuilds\/(?!darwin-arm64\.node$)/,
       /(?:^|\/)(?:\.env(?:\..*)?|[^/]+\.(?:sqlite[^/]*|db|pem|p12|pfx|p8|key|cer|certSigningRequest|mobileprovision|provisionprofile|keychain-db))$/i,

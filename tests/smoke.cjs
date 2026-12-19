@@ -86,6 +86,131 @@ async function checkReader(page, excerpt) {
     );
   assert.deepEqual(overflow, [], 'Reader layout overflows horizontally');
 }
+async function replaceNote(page, editor, text) {
+  await editor.click();
+  await page.keyboard.press('Meta+a');
+  await page.keyboard.insertText(text);
+}
+
+async function checkNotes(page) {
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1260, 850));
+  await page.locator('.sidebar').getByText('All captures', { exact: true }).click();
+  await page.keyboard.press('Meta+Shift+n');
+  const dialog = page.getByRole('dialog', { name: 'New note' });
+  await dialog.getByLabel('Title', { exact: true }).fill('The garden at dusk');
+  assert.equal(await dialog.getByLabel('Source URL').count(), 0);
+  const editor = dialog.getByRole('textbox', { name: 'Note body' });
+  await page.keyboard.press('Enter');
+  assert(await editor.evaluate((el) => el === document.activeElement));
+  await page.keyboard.type('# The night shift');
+  await editor.locator('h1').getByText('The night shift').waitFor();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Watch the ');
+  await dialog.getByRole('button', { name: 'Bold', exact: true }).click();
+  await page.keyboard.type('hawkmoths');
+  await page.keyboard.press('Meta+b');
+  await page.keyboard.type(' just after sunset.');
+  await editor.locator('strong').getByText('hawkmoths', { exact: true }).waitFor();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('/');
+  await dialog.getByRole('listbox').waitFor();
+  await page.keyboard.press('ArrowDown');
+  await dialog
+    .getByRole('listbox')
+    .getByRole('option', { name: /Heading 1/, selected: true })
+    .waitFor();
+  await page.screenshot({
+    animations: 'disabled',
+    scale: 'css',
+    path: join(project, 'screenshots/note-blocks.png'),
+  });
+  await page.keyboard.press('Escape');
+  await dialog.getByRole('listbox').waitFor({ state: 'detached' });
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('/h2');
+  await dialog
+    .getByRole('listbox')
+    .getByRole('option', { name: /Heading 2/ })
+    .waitFor();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Field kit');
+  await editor.locator('h2').getByText('Field kit').waitFor();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('- A pocket notebook');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('A red torch');
+  assert.equal(await editor.locator('li').count(), 2);
+  await page.screenshot({ scale: 'css', path: join(project, 'screenshots/new-note.png') });
+  await page.keyboard.press('Meta+s');
+  const reader = page.getByLabel('Your note', { exact: true });
+  await reader.locator('h1').getByText('The night shift').waitFor();
+  assert.equal(await button('Open original').count(), 0);
+  await page.getByLabel('Note title').fill('Evening field notes');
+  await reader.locator('h2').click();
+  await page.getByLabel('Text style').selectOption('h3');
+  await reader.locator('h3').getByText('Field kit').waitFor();
+  await page.keyboard.press('Meta+s');
+  await page.locator('.capture-row').getByText('Evening field notes').waitFor();
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute('aria-label') === 'Your note',
+  );
+  await page.keyboard.press('Meta+z');
+  await reader.locator('h2').getByText('Field kit').waitFor();
+  await page.keyboard.press('Meta+Shift+z');
+  await reader.locator('h3').getByText('Field kit').waitFor();
+  await page.getByLabel('Source type').selectOption('note');
+  await page.locator('#search').fill('hawkmoths');
+  await page.waitForFunction(() => document.querySelectorAll('.capture-row').length === 1);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await setTheme(page, 'Light');
+  await page.locator('.sidebar').getByText('All captures', { exact: true }).click();
+  await page.locator('.capture-row').getByText('Evening field notes').click();
+  await reader.locator('h3').getByText('Field kit').waitFor();
+  assert.equal(await reader.locator('strong').innerText(), 'hawkmoths');
+  assert.equal(await reader.locator('li').count(), 2);
+  await page.mouse.move(0, 0);
+  await page.getByText('Loading captures…').waitFor({ state: 'hidden' });
+  await page.getByText('Note saved.', { exact: true }).waitFor({ state: 'hidden' });
+  await page.screenshot({ scale: 'css', path: join(project, 'screenshots/standalone-note.png') });
+  await replaceNote(page, reader, 'a'.repeat(5001));
+  await page.getByText(/Remove 1 character/).waitFor();
+  assert(await button('Save note').isDisabled());
+  await page.keyboard.press('Meta+z');
+  await reader.locator('h3').getByText('Field kit').waitFor();
+  await button('New note').click();
+  await dialog.getByLabel('Note body').click();
+  await page.keyboard.type('/h1');
+  await dialog
+    .getByRole('listbox')
+    .getByRole('option', { name: /Heading 1/ })
+    .click();
+  await page.keyboard.type('Unfinished');
+  await dialog.locator('h1').getByText('Unfinished').waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: 'Discard this draft?' }).waitFor();
+  await button('Keep writing').click();
+  assert.equal(await dialog.locator('h1').innerText(), 'Unfinished');
+  await button('Cancel').click();
+  await button('Discard draft').click();
+  await dialog.waitFor({ state: 'detached' });
+}
+
+async function checkCapsLockSave(page) {
+  // Caps Lock produces an uppercase key without Shift. Leave the Mac's keyboard state alone.
+  const capsLockS = { key: 'S', code: 'KeyS', modifierCapsLock: true, shiftKey: false };
+  await page.getByRole('button', { name: 'New note', exact: true }).click();
+  const body = page.getByLabel('Note body', { exact: true });
+  await body.fill('Saved with Command');
+  await body.dispatchEvent('keydown', { ...capsLockS, metaKey: true });
+  const reader = page.getByLabel('Your note', { exact: true });
+  await reader.getByText('Saved with Command', { exact: true }).waitFor();
+
+  await replaceNote(page, reader, 'Updated with Control');
+  await reader.dispatchEvent('keydown', { ...capsLockS, ctrlKey: true });
+  await page.locator('.capture-row').getByText('Updated with Control', { exact: true }).waitFor();
+}
+
 async function checkArchiveDeletion(page) {
   const button = (name) => page.getByRole('button', { name, exact: true });
   const dialog = page.getByRole('dialog');
@@ -102,10 +227,10 @@ async function checkArchiveDeletion(page) {
   assert.equal(await empty.count(), 0);
   await page.locator('.capture-row').getByText('Who visits a flower at midnight?').click();
   const note = page.getByLabel('Your note', { exact: true });
-  const saved = await note.inputValue();
-  await note.fill('Unsaved draft');
+  const saved = await note.innerText();
+  await replaceNote(page, note, 'Unsaved draft');
   assert(await remove.isDisabled());
-  await note.fill(saved);
+  await replaceNote(page, note, saved);
   await remove.click();
   await dialog.getByText(/Who visits a flower at midnight/).waitFor();
   await page.keyboard.press('Escape');
@@ -150,7 +275,7 @@ async function checkRelatedCaptures(page) {
   await page.locator('#search').fill('orchard');
   await page.locator('.capture-row').getByText('The orchard after dark').click();
   const note = page.getByLabel('Your note', { exact: true });
-  await note.fill('Keep this draft');
+  await replaceNote(page, note, 'Keep this draft');
   // A new connection can arrive while a different capture is open for editing.
   const target = await page.evaluate(async () => {
     const collectionId = await window.melie.call('collection.create', { name: 'Field reports' });
@@ -171,8 +296,8 @@ async function checkRelatedCaptures(page) {
     window.confirm = () => false;
   });
   await match.click();
-  assert.equal(await note.inputValue(), 'Keep this draft');
-  await note.fill('Look for nocturnal pollinators closer to home.');
+  assert.equal(await note.innerText(), 'Keep this draft');
+  await replaceNote(page, note, 'Look for nocturnal pollinators closer to home.');
   await page.mouse.move(0, 0);
   await note.blur();
   await page
@@ -181,10 +306,10 @@ async function checkRelatedCaptures(page) {
   await match.click();
   await page.locator('.reader h1').getByText('Who visits a flower at midnight?').waitFor();
   const back = page.getByRole('button', { name: 'Back to previous capture' });
-  await note.fill('Keep this second draft');
+  await replaceNote(page, note, 'Keep this second draft');
   await back.click();
-  assert.equal(await note.inputValue(), 'Keep this second draft');
-  await note.fill(target.note);
+  assert.equal(await note.innerText(), 'Keep this second draft');
+  await replaceNote(page, note, target.note);
   await page.evaluate(() => {
     delete window.confirm;
   });
@@ -207,10 +332,18 @@ async function checkRelatedCaptures(page) {
   const consoleErrors = [];
   page.on('pageerror', (e) => consoleErrors.push(e.message));
   await checkWelcome(page);
-  await page.getByRole('button', { name: 'Add your first capture' }).click();
+  await page.screenshot({
+    scale: 'css',
+    animations: 'disabled',
+    path: join(project, 'screenshots/notes-welcome.png'),
+  });
+  await page.getByRole('button', { name: 'Write your first note' }).click();
+  await page.getByLabel('Note body').waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Save a link or passage' }).click();
   await page.getByLabel('Source URL', { exact: true }).waitFor();
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Set up browser capture' }).click();
+  await page.getByRole('button', { name: 'Connections', exact: true }).click();
   await page.getByRole('heading', { name: 'Connections' }).waitFor();
   results.push('Bundled fonts and artwork load, and the welcome view respects reduced motion');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -250,10 +383,10 @@ async function checkRelatedCaptures(page) {
   await page.getByRole('button', { name: 'Star capture', exact: true }).click();
   const noteField = page.getByLabel('Your note', { exact: true });
   const editedNote = 'Updated note with a searchable résumé.';
-  await noteField.fill(editedNote);
+  await replaceNote(page, noteField, editedNote);
   await page.getByRole('button', { name: 'Save note', exact: true }).click();
   await page.getByText('Note saved.', { exact: true }).waitFor();
-  assert.equal(await noteField.inputValue(), editedNote);
+  assert.equal(await noteField.innerText(), editedNote);
   await checkReader(page, excerpt);
   await page.locator('#search').fill('resume');
   await page.locator('.capture-row').waitFor();
@@ -261,7 +394,7 @@ async function checkRelatedCaptures(page) {
   await page.locator('#search').fill('');
   results.push('Star, explicit note save and accent-insensitive full-text search');
   // Simulate another editor through the same revision-checked application operation.
-  await noteField.fill('A local draft');
+  await replaceNote(page, noteField, 'A local draft');
   await page.evaluate(async () => {
     const { items } = await window.melie.call('capture.list', { limit: 1 });
     await window.melie.call('capture.update', {
@@ -273,10 +406,10 @@ async function checkRelatedCaptures(page) {
   });
   const reload = page.getByRole('button', { name: 'Discard draft and reload' });
   await reload.waitFor();
-  assert.equal(await noteField.inputValue(), 'A local draft');
+  assert.equal(await noteField.innerText(), 'A local draft');
   assert.equal(await page.getByRole('button', { name: 'Save note', exact: true }).count(), 0);
   await reload.click();
-  assert.equal(await noteField.inputValue(), 'Saved from another editor');
+  assert.equal(await noteField.innerText(), 'Saved from another editor');
   results.push('A concurrent edit preserves the draft and can be reloaded explicitly');
 
   const nativeInput = {
@@ -342,7 +475,7 @@ async function checkRelatedCaptures(page) {
   assert.equal(await page.locator('.capture-row').count(), 2);
   await page.getByRole('button', { name: /Test · Keep the useful parts/ }).click();
   assert.equal(
-    await page.getByLabel('Your note', { exact: true }).inputValue(),
+    await page.getByLabel('Your note', { exact: true }).innerText(),
     'Saved from another editor',
   );
   await page.getByRole('button', { name: 'Send to Notion', exact: true }).click();
@@ -372,6 +505,12 @@ async function checkRelatedCaptures(page) {
   results.push(
     'Archive deletion protects drafts and filtered views, supports cancellation and preserves active captures',
   );
+  await checkNotes(page);
+  results.push(
+    'Standalone notes, formatting, slash commands, persistence, search, undo and draft protection',
+  );
+  await checkCapsLockSave(page);
+  results.push('Caps Lock preserves Command+S on creation and Control+S when editing');
   assert.deepEqual(consoleErrors, []);
   results.push('No renderer exceptions');
   await app.close();
@@ -386,6 +525,10 @@ async function checkRelatedCaptures(page) {
       'library-dark.png',
       'connections.png',
       'settings-light.png',
+      'new-note.png',
+      'standalone-note.png',
+      'note-blocks.png',
+      'notes-welcome.png',
       'library-compact.png',
       'related-captures.png',
     ],
@@ -396,6 +539,18 @@ async function checkRelatedCaptures(page) {
   console.log(JSON.stringify(report, null, 2));
 })().catch(async (e) => {
   console.error(e);
-  if (app) await app.close().catch(() => {});
+  if (app)
+    await app
+      .windows()[0]
+      ?.screenshot({ scale: 'css', path: join(project, 'screenshots/failed-note.png') })
+      .catch(() => {});
+  if (app) {
+    await app
+      .evaluate(({ BrowserWindow }) => {
+        for (const window of BrowserWindow.getAllWindows()) window.destroy();
+      })
+      .catch(() => {});
+    await app.close().catch(() => {});
+  }
   process.exitCode = 1;
 });

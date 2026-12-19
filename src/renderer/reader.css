@@ -47,7 +47,23 @@
   padding-block: 14px 28px;
   overflow-wrap: anywhere;
 }
-.reader-content > h1 {
+.reader-content > .note-title {
+  color: var(--text);
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  padding: 3px 0;
+}
+.reader-content:has(.note-title) .note-header {
+  margin-block: 10px 20px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.reader-content:has(.note-title) .tiptap {
+  min-height: 36vh;
+}
+.reader-content > h1,
+.reader-content > .note-title {
   font-size: clamp(29px, 5cqw, 38px);
   font-weight: 630;
   font-variation-settings: "opsz" 40;
@@ -100,7 +116,7 @@
 .note-header {
   margin-bottom: 10px;
 }
-.note-header label {
+.note-header strong {
   font-size: 16px;
   font-weight: 650;
   letter-spacing: -0.02em;
@@ -112,19 +128,6 @@
 }
 .note-header .conflict {
   color: var(--error);
-}
-.reader-note {
-  display: block;
-  min-height: 114px;
-  line-height: 1.7;
-  font-size: 15px;
-  padding: 16px 18px;
-  background: var(--input);
-  border-color: var(--line);
-  border-radius: 15px;
-}
-.reader-note:hover {
-  border-color: var(--control-line);
 }
 .note-actions {
   margin-top: 14px;

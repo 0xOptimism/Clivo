@@ -2,10 +2,14 @@ import Database from 'better-sqlite3';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile, writeFile, stat } from 'node:fs/promises';
 import { z } from 'zod';
+import { MarkdownManager } from '@tiptap/markdown';
+import { noteExtensions, validateNote } from './noteDocument';
 import { relatedCaptures } from './related';
 import {
   archiveDeletionSchema,
   captureSchema,
+  desktopCaptureSchema,
+  NOTE_LIMIT,
   deliveryFlag,
   notionConfigSchema,
   webUrl,
@@ -27,7 +31,8 @@ import {
 export function digest(value: unknown) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
-const storedCapture = captureSchema.extend({
+export const LIBRARY_VERSION = 4;
+const storedCapture = desktopCaptureSchema.extend({
   origin: z.enum(['manual', 'browser']).default('manual'),
   domain: z.string().optional(),
   revision: z.number().int().positive(),
@@ -88,7 +93,7 @@ export class Store {
     this.db.pragma('foreign_keys = ON');
     this.db.function('social_key_hash', { deterministic: true }, digest);
     const version = this.db.pragma('user_version', { simple: true }) as number;
-    if (version > 3) throw new Error('This library needs a newer Melie version.');
+    if (version > LIBRARY_VERSION) throw new Error('This library needs a newer Melie version.');
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS collections (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE);
       CREATE TABLE IF NOT EXISTS captures (
@@ -135,6 +140,14 @@ export class Store {
         CREATE TABLE IF NOT EXISTS browser_receipts (id TEXT PRIMARY KEY,captureId TEXT NOT NULL REFERENCES captures(id),tokenHash TEXT NOT NULL);
         PRAGMA user_version=3;`);
       })();
+    if (version < 4)
+      this.db.transaction(() => {
+        if (
+          !this.db.prepare("SELECT 1 FROM pragma_table_info('captures') WHERE name='noteDoc'").get()
+        )
+          this.db.exec('ALTER TABLE captures ADD COLUMN noteDoc TEXT');
+        this.db.pragma('user_version = 4');
+      })();
     this.db.exec(`
       CREATE INDEX IF NOT EXISTS receipts_capture ON browser_receipts(captureId);
       CREATE TABLE IF NOT EXISTS browser_duplicates (
@@ -168,6 +181,7 @@ export class Store {
     const { inputHash, source, sourceKind, socialKey, ...capture } = row;
     return {
       ...capture,
+      url: sourceKind === 'note' ? null : capture.url,
       source: source ? JSON.parse(source) : null,
       starred: !!row.starred,
       archived: !!row.archived,
@@ -183,15 +197,23 @@ export class Store {
       .run(rowid, c.id, c.title, c.domain, c.excerpt, c.note);
   }
   create(input: unknown, origin: 'manual' | 'browser' = 'manual') {
-    const value = captureSchema.parse(input);
+    const value = desktopCaptureSchema.parse(input);
+    if (!value.url && (origin !== 'manual' || value.excerpt || value.source))
+      throw new Error('A standalone note cannot have a browser source or excerpt.');
+    validateNote(value);
     return this.db.transaction(() => {
       const old = this.db.prepare('SELECT inputHash FROM captures WHERE id=?').get(value.id) as
         | { inputHash: string }
         | undefined;
-      const { source, ...legacy } = value;
-      const identity = source ? socialIdentity(value.url, source) : null;
+      const { source, noteDoc, ...legacy } = value;
+      const identity = source && value.url ? socialIdentity(value.url, source) : null;
       // Preserve hashes of pre-social capture IDs, including retries from an old outbox.
-      const hash = digest({ ...(source ? value : legacy), origin });
+      const hash = digest({
+        ...legacy,
+        ...(source && { source }),
+        ...(noteDoc && { noteDoc }),
+        origin,
+      });
       if (old) {
         if (old.inputHash !== hash)
           throw new Error('This capture ID already belongs to different content.');
@@ -205,19 +227,20 @@ export class Store {
       }
       const c = {
         ...value,
-        url: identity?.url || value.url,
-        domain: new URL(identity?.url || value.url).hostname,
+        // The existing SQLite column is NOT NULL. Only sourceKind 'note' uses an empty URL.
+        url: identity?.url ?? value.url ?? '',
+        domain: value.url ? new URL(identity?.url ?? value.url).hostname : '',
         createdAt: new Date().toISOString(),
         origin,
       };
       this.db
-        .prepare(`INSERT INTO captures (id,title,url,domain,excerpt,note,collectionId,createdAt,origin,inputHash,source,sourceKind,socialKey)
-        VALUES (@id,@title,@url,@domain,@excerpt,@note,@collectionId,@createdAt,@origin,@hash,@source,@sourceKind,@socialKey)`)
+        .prepare(`INSERT INTO captures (id,title,url,domain,excerpt,note,collectionId,createdAt,origin,inputHash,source,sourceKind,socialKey,noteDoc)
+        VALUES (@id,@title,@url,@domain,@excerpt,@note,@collectionId,@createdAt,@origin,@hash,@source,@sourceKind,@socialKey,@noteDoc)`)
         .run({
           ...c,
           hash,
           source: source ? JSON.stringify(source) : null,
-          sourceKind: source?.kind || 'web',
+          sourceKind: value.url ? source?.kind || 'web' : 'note',
           socialKey: identity?.key || null,
         });
       const saved = this.capture(c.id);
@@ -314,7 +337,7 @@ export class Store {
         receiptId: z.string().uuid(),
         token: z.string().uuid(),
         revision: z.number().int().positive(),
-        note: z.string().max(5000),
+        note: z.string().max(NOTE_LIMIT),
         collectionId: z.string().uuid().nullable(),
       })
       .strict()
@@ -334,10 +357,26 @@ export class Store {
       const old = this.capture(value.id);
       if (old.revision !== value.revision)
         throw new Error('This capture changed. Reload it before saving your note.');
-      if (old.note === value.note && old.collectionId === value.collectionId) return old;
+      if (value.title !== undefined && old.url) throw new Error('A source title cannot be edited.');
+      const title = value.title ?? old.title;
+      // A receipt-based browser edit may move a formatted capture, but cannot
+      // silently flatten its formatting when replacing the text.
+      if (old.noteDoc && value.noteDoc === undefined && old.note !== value.note)
+        throw new Error('Edit this formatted note in Melie on your Mac.');
+      const noteDoc = value.noteDoc === undefined ? old.noteDoc : value.noteDoc;
+      validateNote({ note: value.note, noteDoc });
+      if (
+        title === old.title &&
+        old.note === value.note &&
+        old.noteDoc === noteDoc &&
+        old.collectionId === value.collectionId
+      )
+        return old;
       this.db
-        .prepare('UPDATE captures SET note=?, collectionId=?, revision=revision+1 WHERE id=?')
-        .run(value.note, value.collectionId, value.id);
+        .prepare(
+          'UPDATE captures SET title=?, note=?, noteDoc=?, collectionId=?, revision=revision+1 WHERE id=?',
+        )
+        .run(title, value.note, noteDoc, value.collectionId, value.id);
       const saved = this.capture(value.id);
       this.index(saved);
       return saved;
@@ -550,14 +589,17 @@ export class Store {
   async exportFile(file: string) {
     const data = this.portable();
     await writeFile(file, JSON.stringify(data, null, 2), { mode: 0o600 });
+    const markdown = new MarkdownManager({ extensions: noteExtensions });
     const md = data.captures
-      .map(
-        (c) =>
-          `# ${c.title}\n\nSource: ${c.url}\nCaptured: ${c.createdAt}\n\n${c.excerpt
-            .split('\n')
-            .map((l) => '> ' + l)
-            .join('\n')}\n\n## Your note\n\n${c.note}\n`,
-      )
+      .map((c) => {
+        const note = c.noteDoc ? markdown.serialize(JSON.parse(c.noteDoc)) : c.note;
+        if (!c.url) return `# ${c.title}\n\n${note}\n`;
+        const quote = c.excerpt
+          .split('\n')
+          .map((line) => '> ' + line)
+          .join('\n');
+        return `# ${c.title}\n\nSource: ${c.url}\nCaptured: ${c.createdAt}\n\n${quote}\n\n## Your note\n\n${note}\n`;
+      })
       .join('\n---\n\n');
     await writeFile(file.replace(/\.json$/i, '') + '.md', md, { mode: 0o600 });
     return true;

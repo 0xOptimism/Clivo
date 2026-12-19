@@ -1,6 +1,15 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { AlertCircle, LoaderCircle, Plus, X } from 'lucide-react';
-import type { AppState, ArchiveDeletion, ArchiveSnapshot, Capture, CaptureInput } from '../shared';
+import {
+  NOTE_LIMIT,
+  type AppState,
+  type ArchiveDeletion,
+  type ArchiveSnapshot,
+  type Capture,
+  type DesktopCaptureInput,
+} from '../shared';
+import type { NoteContent } from '../noteDocument';
+import { NoteEditor } from './NoteEditor';
 export function Modal({
   title,
   subtitle,
@@ -33,6 +42,7 @@ export function Modal({
       className="modal"
       onCancel={(e) => {
         e.preventDefault();
+        e.stopPropagation();
         if (!busy) onClose();
       }}
       closedby="any"
@@ -134,64 +144,115 @@ export function DeleteArchiveDialog({
 }
 
 export function CaptureModal({
+  standalone,
   collections,
   defaultCollection,
   error,
   onClose,
   onSave,
 }: {
+  standalone: boolean;
   collections: AppState['collections'];
   defaultCollection: string | null;
   error?: string;
   onClose: () => void;
-  onSave: (value: CaptureInput) => Promise<void>;
+  onSave: (value: DesktopCaptureInput) => Promise<void>;
 }) {
   const [saving, setSaving] = useState(false);
   const captureId = useRef(crypto.randomUUID());
+  const form = useRef<HTMLFormElement>(null);
+  const [content, setContent] = useState<NoteContent>({ note: '', noteDoc: null });
+  const [changed, setChanged] = useState(false);
+  const dirty = changed || !!content.note || !!content.noteDoc;
+  const [discarding, setDiscarding] = useState(false);
+  const invalid = saving || content.note.length > NOTE_LIMIT;
+  function close() {
+    if (saving) return;
+    if (dirty) setDiscarding(true);
+    else onClose();
+  }
+  useEffect(() => {
+    if (!dirty) return;
+    const prevent = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', prevent);
+    return () => window.removeEventListener('beforeunload', prevent);
+  }, [dirty]);
   return (
     <Modal
-      title="New capture"
-      subtitle="The passage is saved as entered. You can edit your note later."
+      title={standalone ? 'New note' : 'New capture'}
+      subtitle={
+        standalone ? undefined : 'The passage is saved as entered. You can edit your note later.'
+      }
       error={error}
-      onClose={onClose}
+      busy={saving}
+      onClose={close}
     >
       <form
+        ref={form}
+        className={standalone ? 'new-note-form' : undefined}
+        onChange={() => setChanged(true)}
         onSubmit={async (e) => {
           e.preventDefault();
+          if (invalid) return;
           const f = new FormData(e.currentTarget);
           setSaving(true);
           await onSave({
             id: captureId.current,
-            title: String(f.get('title') ?? ''),
-            url: String(f.get('url') ?? ''),
+            title: String(f.get('title') ?? '').trim() || (standalone ? 'Untitled note' : ''),
+            url: standalone ? null : String(f.get('url') ?? ''),
             excerpt: String(f.get('excerpt') ?? ''),
-            note: String(f.get('note') ?? ''),
+            ...content,
             collectionId: String(f.get('collection') ?? '') || null,
           });
           setSaving(false);
         }}
       >
-        <label>
-          Source URL
-          <input name="url" type="url" placeholder="https://…" required maxLength={2048} />
-        </label>
-        <label>
-          Title
-          <input name="title" required maxLength={500} />
-        </label>
-        <label>
-          Exact passage <span className="optional">optional for a link</span>
-          <textarea
-            name="excerpt"
-            placeholder="Paste the passage from the source"
-            rows={5}
-            maxLength={20000}
+        {!standalone && (
+          <label>
+            Source URL
+            <input name="url" type="url" placeholder="https://…" required maxLength={2048} />
+          </label>
+        )}
+        {standalone ? (
+          <input
+            name="title"
+            className="note-title"
+            aria-label="Title"
+            maxLength={500}
+            placeholder="Untitled note"
+            disabled={saving}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                form.current?.querySelector<HTMLElement>('.tiptap')?.focus();
+              }
+            }}
           />
-        </label>
-        <label>
-          Why I saved this
-          <textarea name="note" rows={3} maxLength={5000} />
-        </label>
+        ) : (
+          <label>
+            Title
+            <input name="title" required maxLength={500} />
+          </label>
+        )}
+        {!standalone && (
+          <label>
+            Exact passage <span className="optional">optional for a link</span>
+            <textarea
+              name="excerpt"
+              placeholder="Paste the passage from the source"
+              rows={5}
+              maxLength={20000}
+            />
+          </label>
+        )}
+        {!standalone && <div className="note-label">Why I saved this</div>}
+        <NoteEditor
+          label={standalone ? 'Note body' : 'Why I saved this'}
+          value={content}
+          disabled={saving}
+          onChange={setContent}
+          onSave={() => form.current?.requestSubmit()}
+        />
         <label>
           Collection
           <select name="collection" defaultValue={defaultCollection || ''}>
@@ -204,14 +265,31 @@ export function CaptureModal({
           </select>
         </label>
         <div className="modal-actions">
-          <button className="secondary" type="button" onClick={onClose}>
+          <button className="secondary" type="button" disabled={saving} onClick={close}>
             Cancel
           </button>
-          <button type="submit" className="primary" disabled={saving}>
-            {saving ? <LoaderCircle className="spin" size={15} /> : <Plus size={15} />}Save capture
+          <button type="submit" className="primary" disabled={invalid}>
+            {saving ? <LoaderCircle className="spin" size={15} /> : <Plus size={15} />}
+            {standalone ? 'Save note' : 'Save capture'}
           </button>
         </div>
       </form>
+      {discarding && (
+        <Modal
+          title="Discard this draft?"
+          subtitle="Your unsaved changes will be lost."
+          onClose={() => setDiscarding(false)}
+        >
+          <div className="modal-actions">
+            <button type="button" className="secondary" onClick={() => setDiscarding(false)}>
+              Keep writing
+            </button>
+            <button type="button" className="primary destructive" onClick={onClose}>
+              Discard draft
+            </button>
+          </div>
+        </Modal>
+      )}
     </Modal>
   );
 }

@@ -397,6 +397,34 @@
   margin-top: 0;
 }
 
+.modal:has(.new-note-form) {
+  width: min(660px, 90vw);
+}
+.new-note-form .note-title {
+  background: transparent;
+  padding: 3px 0;
+  margin-bottom: 16px;
+  font-size: 30px;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  border: 0;
+  outline: 0;
+  caret-color: var(--accent);
+}
+.modal .note-label {
+  font-weight: 550;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.modal .note-body {
+  max-height: 27vh;
+}
+.new-note-form .note-body {
+  max-height: 42vh;
+}
+.new-note-form .tiptap {
+  min-height: 28vh;
+}
 .modal textarea[name="excerpt"],
 .export-preview blockquote {
   border-left: 4px solid var(--marigold);
@@ -412,6 +440,7 @@
 }
 
 .modal form .modal-actions {
+  z-index: 1;
   position: sticky;
   bottom: 0;
   margin-top: 20px;

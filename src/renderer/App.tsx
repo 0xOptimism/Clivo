@@ -12,6 +12,7 @@ import {
   Link2,
   LoaderCircle,
   Plus,
+  SquarePen,
   Search,
   Settings,
   Star,
@@ -39,6 +40,7 @@ function App() {
   const selected = trail.at(-1) ?? null;
   const [modal, showModal] = useState<
     | 'capture'
+    | 'note'
     | 'collection'
     | 'send'
     | { kind: 'delete'; capture: Pick<Capture, 'id' | 'revision' | 'title'> | null }
@@ -107,9 +109,9 @@ function App() {
         e.preventDefault();
         go('settings');
       }
-      if (e.key === 'n') {
+      if (e.key.toLowerCase() === 'n') {
         e.preventDefault();
-        setModal('capture');
+        setModal(e.shiftKey ? 'note' : 'capture');
       }
     };
     window.addEventListener('keydown', listener);
@@ -203,10 +205,21 @@ function App() {
             <kbd>⌘ F</kbd>
           )}
         </search>
-        <button type="button" className="primary new-capture" onClick={() => setModal('capture')}>
-          <Plus size={16} />
-          New capture
-        </button>
+        <div className="create-actions">
+          <button
+            type="button"
+            className="secondary new-note"
+            aria-label="New note"
+            title="New note (⌘⇧N)"
+            onClick={() => setModal('note')}
+          >
+            <SquarePen size={16} /> <span>New note</span>
+          </button>
+          <button type="button" className="primary new-capture" onClick={() => setModal('capture')}>
+            <Plus size={16} />
+            New capture
+          </button>
+        </div>
       </header>
       <div className="workspace">
         <aside className="sidebar">
@@ -300,10 +313,7 @@ function App() {
         </aside>
         {firstCapture ? (
           <main className="reader">
-            <FirstCapture
-              onCreate={() => setModal('capture')}
-              onConnect={() => go('connections')}
-            />
+            <FirstCapture onCreate={() => setModal('capture')} onWrite={() => setModal('note')} />
           </main>
         ) : libraryView ? (
           <>
@@ -411,8 +421,9 @@ function App() {
           }}
         />
       )}
-      {modal === 'capture' && (
+      {(modal === 'capture' || modal === 'note') && (
         <CaptureModal
+          standalone={modal === 'note'}
           error={error}
           collections={data.collections}
           defaultCollection={collection}
@@ -476,9 +487,11 @@ function App() {
             <span className="eyebrow">{data.config?.label || 'No destination connected'}</span>
             <h3>{active.title}</h3>
             <p>
-              {active.domain} · Revision {active.revision}
+              {active.domain || 'Note'} · Revision {active.revision}
             </p>
-            <blockquote>{active.excerpt || 'Link only — no article text.'}</blockquote>
+            {active.url && (
+              <blockquote>{active.excerpt || 'Link only — no article text.'}</blockquote>
+            )}
             {active.note && <p>{active.note}</p>}
           </div>
           <div className="modal-actions">
