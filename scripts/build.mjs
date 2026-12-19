@@ -61,6 +61,8 @@ execFileSync(
   '/usr/bin/xcrun',
   [
     'swiftc',
+    '-target',
+    'arm64-apple-macosx13.0',
     '-O',
     '-module-cache-path',
     join(tmpdir(), 'melie-swift-cache'),
@@ -68,7 +70,11 @@ execFileSync(
     '-o',
     'native/melie-host',
   ],
-  { stdio: 'inherit' },
+  {
+    stdio: 'inherit',
+    // Swift appends these flags after -target, which can override the app's minimum macOS.
+    env: { ...process.env, ADDITIONAL_SWIFT_DRIVER_FLAGS: undefined },
+  },
 );
 await build({
   ...nodeBundle,

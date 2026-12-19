@@ -1,6 +1,6 @@
 # Distributing Melie for macOS
 
-Melie ships directly to Apple silicon Macs as a disk image. The Mac app includes the Swift browser bridge, the unpacked extension and SQLite. Chrome Web Store publication is separate. This workflow does not publish a GitHub Release, change the website or replace an installed copy.
+Melie ships as a disk image for Apple silicon Macs running macOS 13 or later. The Mac app includes the Swift browser bridge, the unpacked extension and SQLite. Chrome Web Store publication is separate. This workflow does not publish a GitHub Release, change the website or replace an installed copy.
 
 | Command | Result | Apple account |
 | --- | --- | --- |
@@ -29,6 +29,8 @@ xcrun notarytool store-credentials melie-notary \
 The tool stores the password in Keychain after validation. Keep private keys, certificate exports and credentials out of Git, logs, chat, shell history and pull request builds. Back up your signing identity securely.
 
 ## Test a release candidate
+
+The Swift browser helper targets macOS 13 explicitly, even on a newer build Mac. `npm run check` reads the deployment target from the compiled arm64 helper with `xcrun vtool`. No shell override is needed.
 
 Use a fresh checkout of the reviewed commit. Check the version in `package.json` before building. The package and native host share `macBundleId` in `package.json` (`app.melie.desktop`). Preserve the extension manifest key. Test [upgrades from earlier builds](guide.md#upgrading-from-an-earlier-mac-build) with a disposable profile before distribution.
 
