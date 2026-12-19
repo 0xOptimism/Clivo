@@ -19,7 +19,12 @@ import { existsSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import { z } from 'zod';
-import { browserManifests, installBridge, refreshInstalledBridge } from './nativeBridge';
+import {
+  bridgeStatus,
+  browserManifests,
+  installBridge,
+  refreshInstalledBridge,
+} from './nativeBridge';
 import { libraryPath } from './libraryPath';
 import { createDatabaseService, type DatabaseService } from './db-client';
 import { requester, resolveDestination, inspectSource, deliver } from './notion';
@@ -85,10 +90,14 @@ async function secret() {
   }
 }
 async function state(): Promise<AppState> {
+  const [metadata, status] = await Promise.all([
+    store.metadata(),
+    bridgeRefreshFailed ? ('repair' as const) : bridgeStatus(bridge),
+  ]);
   return {
-    ...(await store.metadata()),
+    ...metadata,
     dataPath: app.getPath('userData'),
-    bridgeInstalled: !bridgeRefreshFailed && bridge.manifests.some((file) => existsSync(file)),
+    bridgeStatus: status,
     notionLocked,
     version: app.getVersion(),
   };

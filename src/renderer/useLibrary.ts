@@ -110,6 +110,10 @@ export function useLibrary(context: Context, onError: (message: string) => void)
   useEffect(() => {
     void loadMetadata();
   }, [loadMetadata]);
+  useEffect(() => {
+    // Browser registrations can change outside Melie while the library is open.
+    if (context.view === 'connections') void loadMetadata();
+  }, [context.view, loadMetadata]);
   const searchScope = scope(context);
   useEffect(() => {
     sequence.current.list++;

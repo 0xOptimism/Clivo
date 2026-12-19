@@ -170,6 +170,7 @@ export const notionConfigSchema = z
 export type NotionConfig = z.infer<typeof notionConfigSchema>;
 export type Mapping = NotionConfig['mapping'];
 export const deliveryFlag = (id: string) => `delivery-started:${id}`;
+export type BridgeStatus = 'missing' | 'repair' | 'installed';
 export type AppState = {
   collections: Collection[];
   counters: { all: number; inbox: number; starred: number; archive: number };
@@ -177,7 +178,7 @@ export type AppState = {
   hasToken: boolean;
   notionLocked: boolean;
   dataPath: string;
-  bridgeInstalled: boolean;
+  bridgeStatus: BridgeStatus;
   theme: string;
   version: string;
 };

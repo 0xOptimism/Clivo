@@ -325,7 +325,8 @@ async function checkRelatedCaptures(page) {
   await page.mouse.move(0, 0);
   await page.screenshot({ path: join(project, 'screenshots/library-dark.png') });
   await page.getByRole('button', { name: 'Connections', exact: true }).click();
-  await page.getByText(/^(Setup needed|Bridge installed)$/).waitFor();
+  await page.getByText('Setup needed', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Install local bridge', exact: true }).waitFor();
   await page.mouse.move(0, 0);
   await page.screenshot({ path: join(project, 'screenshots/connections.png') });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();

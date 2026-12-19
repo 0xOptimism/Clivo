@@ -1,9 +1,24 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdtemp,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { browserManifests, installBridge, refreshInstalledBridge } from '../src/nativeBridge';
+import {
+  bridgeStatus,
+  browserManifests,
+  installBridge,
+  refreshInstalledBridge,
+} from '../src/nativeBridge';
 
 async function fixture(t: TestContext) {
   const home = await mkdtemp(join(tmpdir(), 'melie-upgrade-'));
@@ -44,6 +59,44 @@ test('an in-place update refreshes the installed helper once and leaves both bro
   assert.deepEqual(await contents(), before);
 });
 
+test('a Brave registration needs repair when its helper is missing', async (t) => {
+  const { bridge, target } = await fixture(t);
+  const [chrome, brave] = bridge.manifests;
+  await rm(chrome);
+  assert.equal(await bridgeStatus(bridge), 'installed');
+
+  await rm(target);
+  await refreshInstalledBridge(bridge);
+  assert.equal(await bridgeStatus(bridge), 'repair');
+  await assert.rejects(readFile(target), { code: 'ENOENT' });
+  await rm(brave);
+  assert.equal(await bridgeStatus(bridge), 'missing');
+
+  await installBridge(bridge);
+  assert.equal(await bridgeStatus(bridge), 'installed');
+});
+
+test('a Chrome-only registration must match the extension and point to an executable', async (t) => {
+  const { bridge, target } = await fixture(t);
+  const [chrome, brave] = bridge.manifests;
+  await rm(brave);
+  assert.equal(await bridgeStatus(bridge), 'installed');
+  assert.equal(await bridgeStatus({ ...bridge, extensionId: 'other' }), 'repair');
+  await chmod(target, 0o600);
+  assert.equal(await bridgeStatus(bridge), 'repair');
+  await chmod(target, 0o700);
+  await writeFile(chrome, '{');
+  assert.equal(await bridgeStatus(bridge), 'repair');
+});
+
+test('only packaged apps require a matching launch configuration', async (t) => {
+  const { bridge, launch } = await fixture(t);
+  assert.equal(await bridgeStatus({ ...bridge, bundlePath: '/Downloads/Melie.app' }), 'repair');
+  await rm(launch);
+  assert.equal(await bridgeStatus(bridge), 'repair');
+  assert.equal(await bridgeStatus({ ...bridge, bundlePath: undefined }), 'installed');
+});
+
 test('a Brave-only legacy host is refreshed without registering Chrome', async (t) => {
   const { bridge, target } = await fixture(t);
   const [chrome, brave] = bridge.manifests;
@@ -54,6 +107,7 @@ test('a Brave-only legacy host is refreshed without registering Chrome', async (
   await writeFile(brave, JSON.stringify({ ...manifest, path: legacy }));
   await refreshInstalledBridge(bridge);
   assert.equal(await readFile(legacy, 'utf8'), 'after!');
+  assert.equal(await bridgeStatus(bridge), 'installed');
   await assert.rejects(readFile(chrome), { code: 'ENOENT' });
 });
 
@@ -80,4 +134,5 @@ test('a failed copy keeps the working helper and never follows a linked executab
   await symlink(other, target);
   await refreshInstalledBridge(bridge);
   assert.equal(await readFile(other, 'utf8'), 'before');
+  assert.equal(await bridgeStatus(bridge), 'repair');
 });

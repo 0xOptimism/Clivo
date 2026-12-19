@@ -1,5 +1,6 @@
 import { constants } from 'node:fs';
 import {
+  access,
   chmod,
   copyFile,
   lstat,
@@ -12,7 +13,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { HOST_NAME } from './shared';
+import { type BridgeStatus, HOST_NAME } from './shared';
 
 export function browserManifests(home: string) {
   const support = join(home, 'Library/Application Support');
@@ -73,21 +74,31 @@ async function readConfig(path: string) {
     } finally {
       await file.close();
     }
-  } catch {
-    // Missing or unrecognized registrations require a user-initiated install or repair.
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
   }
+  // An unreadable or malformed registration needs repair, even if it cannot be parsed.
+  return null;
 }
 
-// The pre-migration helper recognizes only the previous bundle ID. Refresh the copy
-// already registered for this installation without claiming another app's launch path.
-export async function refreshInstalledBridge(bridge: Bridge) {
-  const { directory, bundledHelper, extensionId, bundlePath } = bridge;
-  if (!bundlePath) return;
-  const launch = await readConfig(join(directory, 'launch.json'));
-  if (launch?.bundlePath !== bundlePath || !(await lstat(directory)).isDirectory()) return;
+async function statIfPresent(path: string) {
+  return lstat(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+}
+
+async function registeredTargets({ directory, manifests, extensionId, bundlePath }: Bridge) {
+  const configs = await Promise.all(manifests.map(readConfig));
+  const targets: string[] = [];
+  const registration = { found: configs.some((config) => config !== undefined), targets };
+  if (!registration.found) return registration;
+  if (bundlePath) {
+    const launch = await readConfig(join(directory, 'launch.json'));
+    if (launch?.bundlePath !== bundlePath) return registration;
+  }
+  if (!(await statIfPresent(directory))?.isDirectory()) return registration;
   const registered = new Set<string>();
-  for (const file of bridge.manifests) {
-    const manifest = await readConfig(file);
+  for (const manifest of configs) {
     if (
       manifest?.name === HOST_NAME &&
       manifest.type === 'stdio' &&
@@ -98,13 +109,38 @@ export async function refreshInstalledBridge(bridge: Bridge) {
     )
       registered.add(manifest.path);
   }
-  // Only write fixed, profile-local paths, even if a manifest points elsewhere.
+  // Only inspect fixed, profile-local paths, even if a manifest points elsewhere.
   for (const name of ['melie-host', 'clivo-host']) {
     const target = join(directory, name);
-    if (!registered.has(target)) continue;
-    const stat = await lstat(target).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== 'ENOENT') throw error;
-    });
+    if (registered.has(target)) targets.push(target);
+  }
+  return registration;
+}
+
+export async function bridgeStatus(bridge: Bridge): Promise<BridgeStatus> {
+  const registration = await registeredTargets(bridge).catch(() => null);
+  if (!registration) return 'repair';
+  if (!registration.found) return 'missing';
+  for (const target of registration.targets) {
+    try {
+      if (!(await lstat(target)).isFile()) continue;
+      await access(target, constants.X_OK);
+      return 'installed';
+    } catch {
+      // The other browser may still have a working registration.
+    }
+  }
+  return 'repair';
+}
+
+// The pre-migration helper recognizes only the previous bundle ID. Refresh the copy
+// already registered for this installation without claiming another app's launch path.
+export async function refreshInstalledBridge(bridge: Bridge) {
+  const { bundledHelper, bundlePath } = bridge;
+  if (!bundlePath) return;
+  const { targets } = await registeredTargets(bridge);
+  for (const target of targets) {
+    const stat = await statIfPresent(target);
     if (!stat?.isFile()) continue;
     const bytes = await readFile(bundledHelper);
     if (stat.size === bytes.length && (await readFile(target)).equals(bytes)) continue;
