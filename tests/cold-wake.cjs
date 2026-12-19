@@ -1,4 +1,4 @@
-const { testHost } = require('./native-host.cjs');
+const { testHost, packagedBundle } = require('./native-host.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -10,11 +10,11 @@ const root = path.resolve(__dirname, '..'),
 fs.writeFileSync(
   config,
   JSON.stringify({
-    bundlePath: path.join(root, 'release/Melie-darwin-arm64/Melie.app'),
+    bundlePath: packagedBundle,
     testDataDir: path.join(directory, 'library'),
   }),
 );
-const host = testHost(config);
+const host = testHost({ launchConfig: config, packaged: true });
 let pid;
 (async () => {
   assert.equal((await host({ version: 1, operation: 'state', wake: true })).ok, false);

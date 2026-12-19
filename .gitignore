@@ -25,6 +25,12 @@ clivo-library*.md
 *.pem
 *.p12
 *.pfx
+*.p8
+*.cer
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile
+*.keychain-db
 .DS_Store
 
 # Melie helper and exports

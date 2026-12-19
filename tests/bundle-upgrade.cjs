@@ -3,14 +3,13 @@ const { execFileSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
-const { join, resolve } = require('node:path');
+const { join } = require('node:path');
 const { test } = require('node:test');
 const { pathToFileURL } = require('node:url');
 const { _electron } = require('playwright');
-const { testHost } = require('./native-host.cjs');
+const { testHost, packagedBundle: current } = require('./native-host.cjs');
 const extensionId = require('../scripts/extension-id.cjs');
 
-const current = resolve(__dirname, '../release/Melie-darwin-arm64/Melie.app');
 const previous = process.env.MELIE_PREVIOUS_BUNDLE;
 const config = {
   dataSourceId: randomUUID(),
@@ -60,7 +59,7 @@ test('the previous packaged Melie library, receipt and encrypted token survive a
   const db = join(dir, 'clivo.sqlite');
   writeFileSync(db, '');
   const token = randomUUID();
-  const host = testHost();
+  const host = testHost({ packaged: true });
   const receiptToken = randomUUID();
   const payload = {
     id: randomUUID(),

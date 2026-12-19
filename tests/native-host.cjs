@@ -3,9 +3,13 @@ const { execFile } = require('node:child_process');
 const { join } = require('node:path');
 const extensionId = require('../scripts/extension-id.cjs');
 
-const helper = join(__dirname, '../native/melie-host');
+const packagedBundle =
+  process.env.MELIE_TEST_BUNDLE || join(__dirname, '../release/Melie-darwin-arm64/Melie.app');
 
-function testHost(launchConfig) {
+function testHost({ launchConfig, packaged = false } = {}) {
+  const helper = packaged
+    ? join(packagedBundle, 'Contents/Resources/app/native/melie-host')
+    : join(__dirname, '../native/melie-host');
   const env = { ...process.env, MELIE_TEST_MODE: '1' };
   if (launchConfig) env.MELIE_LAUNCH_CONFIG = launchConfig;
   else delete env.MELIE_LAUNCH_CONFIG;
@@ -36,4 +40,4 @@ function testHost(launchConfig) {
       child.stdin.end(Buffer.concat([header, data]));
     });
 }
-module.exports = { testHost };
+module.exports = { testHost, packagedBundle };
