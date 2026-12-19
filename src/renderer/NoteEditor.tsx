@@ -263,7 +263,7 @@ export function NoteEditor({
   }, [disabled, editor]);
   const query = slashQuery(editor);
   function saveShortcut(e: KeyboardEvent) {
-    if (e.key === 's' && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
+    if (e.key.toLowerCase() === 's' && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
       e.preventDefault();
       if (!disabled && value.note.length <= NOTE_LIMIT) onSave();
     }

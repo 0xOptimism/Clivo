@@ -196,6 +196,21 @@ async function checkNotes(page) {
   await dialog.waitFor({ state: 'detached' });
 }
 
+async function checkCapsLockSave(page) {
+  // Caps Lock produces an uppercase key without Shift. Leave the Mac's keyboard state alone.
+  const capsLockS = { key: 'S', code: 'KeyS', modifierCapsLock: true, shiftKey: false };
+  await page.getByRole('button', { name: 'New note', exact: true }).click();
+  const body = page.getByLabel('Note body', { exact: true });
+  await body.fill('Saved with Command');
+  await body.dispatchEvent('keydown', { ...capsLockS, metaKey: true });
+  const reader = page.getByLabel('Your note', { exact: true });
+  await reader.getByText('Saved with Command', { exact: true }).waitFor();
+
+  await replaceNote(page, reader, 'Updated with Control');
+  await reader.dispatchEvent('keydown', { ...capsLockS, ctrlKey: true });
+  await page.locator('.capture-row').getByText('Updated with Control', { exact: true }).waitFor();
+}
+
 async function checkArchiveDeletion(page) {
   const button = (name) => page.getByRole('button', { name, exact: true });
   const dialog = page.getByRole('dialog');
@@ -494,6 +509,8 @@ async function checkRelatedCaptures(page) {
   results.push(
     'Standalone notes, formatting, slash commands, persistence, search, undo and draft protection',
   );
+  await checkCapsLockSave(page);
+  results.push('Caps Lock preserves Command+S on creation and Control+S when editing');
   assert.deepEqual(consoleErrors, []);
   results.push('No renderer exceptions');
   await app.close();
